@@ -1,8 +1,10 @@
 from argparse import ArgumentParser
 from itertools import chain
 from pathlib import Path
+from time import monotonic
 
 import cv2
+import numpy as np
 from ultralytics import YOLO
 
 
@@ -18,29 +20,67 @@ def videoFrames(video):
         yield frame
 
 
-def showPreview(poseModel, frames, title):
+def drawStatus(image, message):
+    cv2.rectangle(image, (0, 0), (image.shape[1], 36), (20, 20, 20), -1)
+    cv2.putText(
+        image, message, (10, 24), cv2.FONT_HERSHEY_SIMPLEX,
+        0.65, (255, 255, 255), 1, cv2.LINE_AA,
+    )
+    return image
+
+
+def showPreview(frames, title, drawFrame, onKey=None):
     cv2.namedWindow(title, cv2.WINDOW_NORMAL)
     cv2.resizeWindow(title, 960, 540)
+    lastFrameAt = monotonic()
+    waiting = False
     try:
         for frame in frames:
             if frame is not None:
-                result = findPose(poseModel, frame)
-                cv2.imshow(title, result.plot())
+                cv2.imshow(title, drawFrame(frame))
+                lastFrameAt = monotonic()
+                waiting = False
+            elif not waiting and monotonic() - lastFrameAt > 0.5:
+                blank = np.zeros((360, 640, 3), dtype=np.uint8)
+                cv2.imshow(title, drawStatus(blank, "Waiting for camera frames"))
+                waiting = True
 
             key = cv2.waitKey(10)
             windowClosed = cv2.getWindowProperty(title, cv2.WND_PROP_VISIBLE) < 1
             if key in (ord("q"), 27) or windowClosed:
                 break
+            if onKey is not None:
+                onKey(key)
     finally:
         cv2.destroyAllWindows()
 
 
-def showOak():
-    from oakCamera import oakFrames, openOakQueue
+def showOak(withDepth):
+    from depthPosture import DepthPosture
+    from oakCamera import captureAgeMs, depthMatches, oakPackets, openOakQueue
 
-    with openOakQueue() as colorQueue:
+    with openOakQueue(withDepth) as (cameraQueue, intrinsics):
         poseModel = YOLO("yolo11n-pose.pt")
-        showPreview(poseModel, oakFrames(colorQueue), "OAK-D YOLO Pose")
+        frames = oakPackets(cameraQueue)
+        if not withDepth:
+            def drawColor(packet):
+                return findPose(poseModel, packet.getCvFrame()).plot()
+
+            showPreview(frames, "OAK-D YOLO Pose", drawColor)
+            return
+
+        posture = DepthPosture(intrinsics)
+
+        def drawDepth(packet):
+            rgb, depth = packet["rgb"], packet["depth"]
+            result = findPose(poseModel, rgb.getCvFrame())
+            depthMm = depth.getFrame() if depthMatches(rgb, depth) else None
+            message = posture.checkPose(
+                result, depthMm, rgb.getSequenceNum(), captureAgeMs(rgb), monotonic()
+            )
+            return drawStatus(result.plot(), message)
+
+        showPreview(frames, "OAK-D YOLO Posture", drawDepth, posture.handleKey)
 
 
 def showVideo(videoPath):
@@ -52,7 +92,11 @@ def showVideo(videoPath):
             raise RuntimeError(f"Cannot read video: {videoPath}")
 
         poseModel = YOLO("yolo11n-pose.pt")
-        showPreview(poseModel, chain((firstFrame,), frames), "YOLO Pose Replay")
+        showPreview(
+            chain((firstFrame,), frames),
+            "YOLO Pose Replay",
+            lambda frame: findPose(poseModel, frame).plot(),
+        )
     finally:
         video.release()
 
@@ -71,12 +115,15 @@ def main():
     source.add_argument("image", type=Path, nargs="?")
     source.add_argument("--oak", action="store_true", help="Open the OAK-D preview.")
     source.add_argument("--video", type=Path, help="Preview a saved video.")
+    parser.add_argument("--depth", action="store_true", help="Check posture with OAK-D depth.")
     parser.add_argument("output", type=Path, nargs="?")
     args = parser.parse_args()
+    if args.depth and not args.oak:
+        parser.error("--depth requires --oak.")
 
     try:
         if args.oak:
-            showOak()
+            showOak(args.depth)
         elif args.video is not None:
             showVideo(args.video)
         else:
