@@ -90,6 +90,20 @@ class DepthPosture:
             "adjust": "Adjust head position",
         }[state]
 
-    def handleKey(self, key):
-        if key == ord("r") and self.readyAt is not None and monotonic() - self.readyAt <= 0.5:
+    def startReference(self):
+        if self.readyAt is None or monotonic() - self.readyAt > 0.5:
+            return False
+        try:
             self.assessment.startReference({"supported": True, "camera_upright": True})
+        except ValueError:
+            return False
+        return True
+
+    def pause(self):
+        self.readyAt = None
+        self.assessment.capture = None
+        self.assessment.markUnavailable("paused")
+
+    def handleKey(self, key):
+        if key == ord("r"):
+            self.startReference()
