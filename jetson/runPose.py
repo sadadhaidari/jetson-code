@@ -8,6 +8,19 @@ import numpy as np
 from ultralytics import YOLO
 
 
+def loadPose():
+    engine = Path("yolo11n-pose.engine")
+    if engine.is_file():
+        try:
+            model = YOLO(str(engine), task="pose")
+            findPose(model, np.zeros((480, 640, 3), dtype=np.uint8))
+            return model, "TensorRT"
+        except (ImportError, RuntimeError, ValueError, TypeError, AssertionError) as error:
+            import sys
+            print(f"TensorRT unavailable: {error}", file=sys.stderr)
+    return YOLO("yolo11n-pose.pt"), "PyTorch"
+
+
 def findPose(poseModel, frame):
     return poseModel.predict(frame, device=0, verbose=False)[0]
 
@@ -60,7 +73,7 @@ def showOak(withDepth):
     from oakCamera import captureAgeMs, depthMatches, oakPackets, openOakQueue
 
     with openOakQueue(withDepth) as (cameraQueue, intrinsics):
-        poseModel = YOLO("yolo11n-pose.pt")
+        poseModel, _ = loadPose()
         frames = oakPackets(cameraQueue)
         if not withDepth:
             def drawColor(packet):

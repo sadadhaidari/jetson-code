@@ -1,0 +1,53 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "EAMA",
+  "version": "0.1.0",
+  "identifier": "org.eama.desktop",
+  "build": {
+    "beforeBuildCommand": "pnpm build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "home",
+        "title": "EAMA",
+        "width": 1180,
+        "height": 836,
+        "minWidth": 340,
+        "minHeight": 410,
+        "center": true,
+        "theme": "Light",
+        "backgroundColor": "#fafafa"
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; img-src 'self' data:; connect-src ipc: http://ipc.localhost; object-src 'none'; frame-ancestors 'none'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "resources": {
+      "../../jetson/decisionFlow.py": "posture/decisionFlow.py",
+      "../../decision/__init__.py": "posture/decision/__init__.py",
+      "../../decision/inputs.py": "posture/decision/inputs.py",
+      "../../decision/logic.py": "posture/decision/logic.py",
+      "../../decision/geometry.py": "posture/decision/geometry.py",
+      "../../decision/coordinates.py": "posture/decision/coordinates.py",
+      "../../decision/ergonomics.py": "posture/decision/ergonomics.py",
+      "../../decision/targets.py": "posture/decision/targets.py",
+      "../../decision/reminders.py": "posture/decision/reminders.py",
+      "../../decision/packets.py": "posture/decision/packets.py",
+      "../../decision/posture.py": "posture/decision/posture.py",
+      "../../decision/posture_assessment.py": "posture/decision/posture_assessment.py",
+      "../../decision/head_geometry.py": "posture/decision/head_geometry.py",
+      "../../decision/example.py": "posture/decision/example.py",
+      "../demo.py": "posture/demo.py",
+      "../../jetson/hubSession.py": "posture/hubSession.py",
+      "../../jetson/headGeometry.py": "posture/headGeometry.py",
+      "../../jetson/postureAssessment.py": "posture/postureAssessment.py"
+    },
+    "macOS": { "entitlements": "Entitlements.plist" },
+    "icon": ["icons/icon.png", "icons/icon.ico"]
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "home",
+  "description": "Provide local window events to Home.",
+  "windows": ["home"],
+  "permissions": ["core:event:default"]
+}

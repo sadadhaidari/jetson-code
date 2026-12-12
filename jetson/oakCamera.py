@@ -5,7 +5,7 @@ from time import monotonic
 import depthai as dai
 
 
-imageSize = (640, 360)
+imageSize = (640, 480)
 maxSyncMs = 5
 
 
@@ -22,7 +22,7 @@ def colorStream(pipeline):
 
 
 def depthStream(pipeline, calibration):
-    fps = 10
+    fps = 30
     colorCamera = pipeline.create(dai.node.Camera)
     colorCamera.setBoardSocket(dai.CameraBoardSocket.CAM_A)
     colorCamera.setSize(*imageSize)
@@ -35,7 +35,7 @@ def depthStream(pipeline, calibration):
     stereo = pipeline.create(dai.node.StereoDepth)
     stereo.setDefaultProfilePreset(dai.node.StereoDepth.PresetMode.HIGH_ACCURACY)
     stereo.setLeftRightCheck(True)
-    stereo.setSubpixel(True)
+    stereo.setExtendedDisparity(True)
     stereo.setDepthAlign(dai.CameraBoardSocket.CAM_A)
     stereo.setOutputSize(*imageSize)
     for socket, stereoInput in (
@@ -101,9 +101,13 @@ def oakPackets(cameraQueue):
             yield None
 
 
-def depthMatches(rgbPacket, depthPacket):
+def pairGapMs(rgbPacket, depthPacket):
     gap = rgbPacket.getTimestampDevice() - depthPacket.getTimestampDevice()
-    return abs(gap.total_seconds()) * 1000 <= maxSyncMs
+    return abs(gap.total_seconds()) * 1000
+
+
+def depthMatches(rgbPacket, depthPacket):
+    return pairGapMs(rgbPacket, depthPacket) <= maxSyncMs
 
 
 def captureAgeMs(rgbPacket):

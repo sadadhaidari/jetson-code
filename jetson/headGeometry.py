@@ -1,6 +1,15 @@
-"""measure head offsets and angles from ears, nose and shoulders."""
+"""measure head offsets and angles from eyes, nose and shoulders."""
 
 import math
+
+# Calum's input order. YOLO uses different indices for the same five points.
+landmarkIndices = {
+    "nose": 0,
+    "left_eye": 1,
+    "right_eye": 2,
+    "left_shoulder": 5,
+    "right_shoulder": 6,
+}
 
 
 def isFiniteNumber(value):
@@ -59,9 +68,8 @@ def angleDegrees(a, b):
 
 def measureHeadFeatures(points, up, width, forwardSign):
     """offsets use saved shoulder width; angles are landmark proxies, not spinal angles."""
-    required = ["left_shoulder", "right_shoulder", "left_ear", "right_ear", "nose"]
     if (
-        not all(isVector(points.get(k)) for k in required)
+        not all(isVector(points.get(k)) for k in landmarkIndices)
         or not isFiniteNumber(width)
         or width <= 0
     ):
@@ -77,14 +85,16 @@ def measureHeadFeatures(points, up, width, forwardSign):
     shoulderFlat = subtractVectors(shoulderLine, [shoulderRise * x for x in up])
     right = unitVector(shoulderFlat)
     forward = [forwardSign * x for x in unitVector(crossProduct(right, up))]
-    headCenter = getMidpoint(points["left_ear"], points["right_ear"])
+    headCenter = getMidpoint(points["left_eye"], points["right_eye"])
     offset = subtractVectors(headCenter, shoulderCenter)
-    ears = subtractVectors(points["right_ear"], points["left_ear"])
+    eyes = subtractVectors(points["right_eye"], points["left_eye"])
     face = subtractVectors(points["nose"], headCenter)
-    if vectorLength(ears) < 1e-6 or vectorLength(face) < 1e-6:
+    if vectorLength(eyes) < 1e-6 or vectorLength(face) < 1e-6:
         raise ValueError("Degenerate head landmarks")
-    earRise = dotProduct(ears, up)
-    earsFlat = subtractVectors(ears, [earRise * x for x in up])
+    eyeRise = dotProduct(eyes, up)
+    eyesFlat = subtractVectors(eyes, [eyeRise * x for x in up])
+    if dotProduct(eyes, right) <= 0:
+        raise ValueError("Eye order does not match the shoulders")
     faceRight = dotProduct(face, right)
     faceForward = dotProduct(face, forward)
     faceFlatLength = math.hypot(faceRight, faceForward)
@@ -92,7 +102,7 @@ def measureHeadFeatures(points, up, width, forwardSign):
         "shoulder_tilt_deg": angleDegrees(shoulderRise, vectorLength(shoulderFlat)),
         "head_forward_ratio": dotProduct(offset, forward) / width,
         "head_side_ratio": dotProduct(offset, right) / width,
-        "head_roll_deg": angleDegrees(earRise, vectorLength(earsFlat)),
+        "head_roll_deg": angleDegrees(eyeRise, vectorLength(eyesFlat)),
         "head_pitch_deg": angleDegrees(dotProduct(face, up), faceFlatLength),
-        "head_yaw_deg": angleDegrees(faceRight, faceForward),
+        "head_yaw_deg": angleDegrees(-dotProduct(eyes, forward), dotProduct(eyes, right)),
     }

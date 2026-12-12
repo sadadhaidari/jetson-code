@@ -2,16 +2,8 @@ from time import monotonic
 
 import numpy as np
 
+from headGeometry import landmarkIndices
 from postureAssessment import PostureAssessment
-
-
-landmarkIndices = {
-    "nose": 0,
-    "left_ear": 3,
-    "right_ear": 4,
-    "left_shoulder": 5,
-    "right_shoulder": 6,
-}
 
 
 def depthLandmarks(keypoints, depthMm, frameShape, intrinsics):
@@ -24,11 +16,12 @@ def depthLandmarks(keypoints, depthMm, frameShape, intrinsics):
     fx, fy, cx, cy = intrinsics
     for name, index in landmarkIndices.items():
         x, y, confidence = map(float, keypoints[index])
-        if not (confidence >= 0.5 and 0 <= x < frameWidth and 0 <= y < frameHeight):
+        if not (0.5 <= confidence <= 1 and 0 <= x < frameWidth and 0 <= y < frameHeight):
             continue
 
         column, row = int(x), int(y)
-        patch = depthMm[max(0, row - 2) : row + 3, max(0, column - 2) : column + 3]
+        # Carley's radius of five pixels gives an 11 by 11 patch away from the edges.
+        patch = depthMm[max(0, row - 5) : row + 6, max(0, column - 5) : column + 6]
         valid = patch[patch > 0].astype(float)
         if valid.size <= patch.size / 2:
             continue
@@ -54,8 +47,12 @@ class DepthPosture:
         self.intrinsics = tuple(map(float, (matrix[0, 0], matrix[1, 1], matrix[0, 2], matrix[1, 2])))
         self.assessment = PostureAssessment()
         self.readyAt = None
+        self.points = {}
+        self.quality = {}
 
     def checkPose(self, result, depthMm, frameNumber, ageMs, now):
+        self.points = {}
+        self.quality = {}
         if result.keypoints is None or len(result.keypoints) != 1:
             self.assessment = PostureAssessment()
             self.readyAt = None
@@ -63,6 +60,7 @@ class DepthPosture:
 
         keypoints = result.keypoints.data[0].cpu().numpy()
         points, quality = depthLandmarks(keypoints, depthMm, result.orig_shape, self.intrinsics)
+        self.points, self.quality = points, quality
         view = {
             "source_session_id": "oak",
             "source_kind": "oak",

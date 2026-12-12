@@ -1,19 +1,9 @@
-# Jetson YOLO Pose
+# EAMA
 
-Set up on the Jetson with JetPack 6.2.1 and Python 3.10.
+[Desktop](desktop/) shows posture, calibration and session history. Start here to run the demo.
 
-```sh
-python3 -m venv .venv
-.venv/bin/python -m pip install --index-url https://pypi.jetson-ai-lab.io/jp6/cu126 torch==2.8.0 torchvision==0.23.0
-.venv/bin/python -m pip install numpy==1.26.4 opencv-python==4.11.0.86 ultralytics==8.4.233 depthai==2.30.0.0
-```
+[Jetson](jetson/) runs YOLO on the webcam or OAK-D.
 
-Plug in the OAK-D and run from the Jetson desktop.
+[Decision logic](decision/) checks tracking and posture before proposing a screen position. The app never sends motor commands.
 
-```sh
-.venv/bin/python runPose.py --oak --depth
-```
-
-Level the camera, sit with your back supported, and press **R**. Hold still for about 8 seconds to set your reference. Press **Q** to quit.
-
-Use `--oak` for the color preview or `--video clip.mp4` to play a saved clip. The live depth test is pending.
+Run `python -B -m unittest discover -s tests` to check the decision logic.

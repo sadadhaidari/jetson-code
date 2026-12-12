@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>EAMA</title>
+  </head>
+  <body>
+    <div class="top">
+      <header>
+        <div class="brand"><i data-lucide="monitor"></i>EAMA</div>
+        <nav aria-label="Main">
+          <button data-view="overview" aria-current="page"><i data-lucide="layout-dashboard"></i>Overview</button>
+          <button data-view="flow"><i data-lucide="workflow"></i>Decisions</button>
+          <button data-view="calibration"><i data-lucide="scan-face"></i>Calibration</button>
+          <button data-view="history"><i data-lucide="history"></i>History</button>
+          <button data-view="settings"><i data-lucide="settings-2"></i>Settings</button>
+        </nav>
+        <details id="tools">
+          <summary>Tools <i data-lucide="chevron-down"></i></summary>
+          <div class="toolList">
+            <button data-go="tracking"><i data-lucide="scan-face"></i>Tracking data</button>
+            <button id="desktop"><i data-lucide="monitor"></i>Jetson Desktop</button>
+            <button id="ssh"><i data-lucide="terminal"></i>SSH Terminal</button>
+          </div>
+        </details>
+      </header>
+    </div>
+    <main class="home">
+      <div class="titleRow">
+        <h1>Overview</h1>
+        <div class="source" role="radiogroup" aria-label="Input">
+          <label><input type="radio" name="source" value="demo" checked />Demo</label>
+          <label><input type="radio" name="source" value="webcam" />Webcam</label>
+          <label><input type="radio" name="source" value="camera" />OAK-D</label>
+        </div>
+      </div>
+      <div id="reminder" role="status" hidden><span></span><button id="dismiss">Dismiss</button></div>
+      <p id="operation-error" role="alert" hidden></p>
+      <p id="failure" role="alert" hidden></p>
+      <div id="workspace">
+        <section class="previewFrame" aria-label="Posture preview">
+          <div id="feed" hidden>
+            <img id="preview-image" alt="Live OAK-D preview" hidden />
+            <canvas id="joints" aria-hidden="true" hidden></canvas>
+          </div>
+          <div id="rendered">
+            <canvas id="model" role="img" aria-label="Head and shoulder model" hidden></canvas>
+            <span id="modelHint" hidden></span>
+          </div>
+          <div id="views" aria-label="Preview" role="group" hidden>
+            <button data-mode="video" aria-pressed="true">Camera</button>
+            <button data-mode="model" aria-pressed="false">Model</button>
+            <button data-mode="both" aria-pressed="false">Both</button>
+          </div>
+          <p id="preview-message">Starting demo…</p>
+          <div class="sourceLabel" id="sourceLabel">Simulated</div>
+          <button id="expand" aria-label="Expand preview" title="Expand preview"><i data-lucide="maximize-2"></i></button>
+          <div class="transport">
+            <div><h2 id="posture-state" role="status">Starting</h2><p id="tracking-state"></p></div>
+            <button id="tracking-toggle" aria-disabled="true">Pause</button>
+            <button id="preview-toggle">Stop</button>
+          </div>
+          <span class="visuallyHidden" id="preview-announcement" role="status"></span>
+        </section>
+        <section id="postureScores" class="panel" hidden>
+          <div class="row">
+            <h2 id="scoreTitle">Posture scores</h2>
+            <span id="scoreSummary"></span>
+          </div>
+          <table aria-labelledby="scoreTitle" aria-describedby="scoreNote">
+            <thead><tr><th scope="col">Metric</th><th scope="col">Change</th><th scope="col">Limit</th><th scope="col">Score</th><th scope="col">Status</th></tr></thead>
+            <tbody id="scoreRows"></tbody>
+          </table>
+          <div class="row"><p id="scoreNote"></p><button class="link" id="scoreSetup" data-go="calibration" hidden>Calibrate</button></div>
+        </section>
+        <section id="flow" class="panel" aria-label="Decision flow" hidden>
+          <div class="row flowHead"><h2 id="flowSource">Decision</h2><span id="flowFrame"></span></div>
+          <div id="flowMap">
+            <svg id="routes" aria-hidden="true"></svg>
+            <div id="sense" class="step"><b>Track person</b><span></span></div>
+            <div id="position" class="step"><b>Position difference</b><span></span></div>
+            <div id="axis" class="step"><b>Select axis</b><span></span></div>
+            <div id="timing" class="step"><b>Same direction for 3 s?</b><span></span><i></i></div>
+            <div id="hold" class="step outcome"><b>Hold</b><span></span></div>
+            <div id="wait" class="step outcome"><b>Wait</b><span></span></div>
+            <div id="proposal" class="step outcome"><b>Propose move</b><span></span></div>
+          </div>
+        </section>
+        <section id="logPanel" class="panel" hidden>
+          <div class="row flowHead"><h2>Recent decisions</h2><span>Motor output off</span></div>
+          <div class="logLabels" aria-hidden="true"><span>Time</span><span>Action</span><span>Details</span></div>
+          <ol id="decisions" aria-label="Recent decisions"></ol>
+          <p id="flowStatus" role="status" class="visuallyHidden"></p>
+        </section>
+        <section id="tracking" class="panel" hidden>
+          <div class="row"><h2 id="engine">Jetson</h2><span id="sampleId"></span></div>
+          <div class="speeds">
+            <div><span>Frames/s</span><strong id="fps">—</strong></div>
+            <div><span title="Frames per second with the nose, both eyes and both shoulders. OAK-D also requires depth for all five.">Tracked/s</span><strong id="trackedFps">—</strong></div>
+            <div><span>YOLO time</span><strong id="inferenceMs">—</strong></div>
+          </div>
+          <table aria-label="Landmarks">
+            <thead><tr><th>Landmark</th><th>Confidence</th><th>Depth</th></tr></thead>
+            <tbody id="landmarkData"></tbody>
+          </table>
+          <div class="row"><span>RGB and depth gap</span><b id="pairGap">—</b></div>
+          <div class="row"><span>Movement window</span><b id="windowCount">—</b></div>
+          <div class="row"><span>Movement estimate</span><b id="movement">—</b></div>
+          <p id="trackingNote" role="status"></p>
+        </section>
+        <section id="calibration" class="panel" hidden>
+          <div id="guide" hidden>
+            <div class="row"><span id="stepCount"></span><button class="link" id="skip">Skip</button></div>
+            <div id="steps" aria-hidden="true"><i></i><i></i><i></i></div>
+            <div id="coach">
+              <div id="scanIcon"><i data-lucide="scan-face"></i><b id="remaining" hidden></b></div>
+              <h2 id="stepTitle" aria-live="polite"></h2>
+              <p id="stepNote"></p>
+              <div id="checks"><span id="headCheck">Head</span><span id="shoulderCheck">Shoulders</span></div>
+            </div>
+            <button id="next" class="primary">Continue</button>
+            <button id="back" class="link">Back</button>
+          </div>
+          <div id="readings">
+          <div class="row"><h2>From reference</h2><button class="link" id="guided">Guided setup</button></div>
+          <dl id="measurements"></dl>
+          <p id="setupNote" role="status"></p>
+          <progress id="reference-progress" max="100" value="0" aria-label="Reference progress" hidden></progress>
+          <button id="reference" class="primary" aria-disabled="true">Set reference</button>
+          </div>
+        </section>
+        <div id="current" class="panel">
+          <section>
+            <div class="row"><h2 id="measureTitle">Viewing distance</h2><button class="link" data-go="calibration">Calibrate</button></div>
+            <div class="row measurement"><strong id="measureValue">—</strong><span id="measureStatus"></span></div>
+            <div class="gauge"><b></b><i></i></div>
+            <div class="row endpoints"><span id="low"></span><span id="high"></span></div>
+            <div class="row angles"><span>Head tilt <b id="tilt">—</b></span><span>Shoulders <b id="shoulders">—</b></span></div>
+          </section>
+          <section class="breakRow">
+            <div class="ring" id="breakRing"><strong id="minutes">—</strong><small id="breakUnit">min</small></div>
+            <div><h2 id="breakTitle">Next break</h2><p id="breakInfo"></p></div>
+            <button id="breakAction">Take a break</button>
+          </section>
+        </div>
+        <section class="panel" id="posturePanel">
+          <div class="row"><h2>Time by posture</h2><button class="icon" data-go="history" aria-label="Inspect posture history"><i data-lucide="arrow-up-right"></i></button></div>
+          <div class="ring" id="postureRing"><strong id="totalTime"></strong><span id="timeUnits"></span></div>
+          <div id="legend"></div>
+        </section>
+      </div>
+      <footer id="devices" hidden>
+        <span>Jetson <strong id="jetson">checking</strong></span>
+        <span>Camera <strong id="camera">unknown</strong></span>
+        <p id="guidance" role="status"></p>
+        <button id="refresh" class="link">Refresh</button>
+      </footer>
+      <section id="overview">
+        <div class="sectionTitle row">
+          <div><h2>Session</h2><span id="sessionTime"></span></div>
+          <button class="link" data-go="history">View history <i data-lucide="chevron-right"></i></button>
+        </div>
+        <div class="panel analysis">
+          <div id="totals"></div>
+          <div class="plots">
+            <section>
+              <div class="row">
+                <h2 id="chartTitle">Viewing distance</h2>
+                <select id="range" aria-label="Chart range"><option value="0">Full session</option><option value="900">15 min</option><option value="300">5 min</option><option value="60">1 min</option></select>
+              </div>
+              <div class="plot" id="trend">
+                <canvas id="line" aria-label="Position over time"></canvas>
+                <input type="range" id="cursor" aria-label="Inspect position over time" min="0" max="0" />
+                <output id="hint" hidden></output>
+              </div>
+            </section>
+            <section>
+              <div class="row">
+                <h2>Posture events</h2>
+                <div class="segments"><button id="count" aria-pressed="true">Count</button><button id="duration" aria-pressed="false">Duration</button></div>
+              </div>
+              <div class="plot" id="bars"></div>
+            </section>
+          </div>
+        </div>
+      </section>
+      <section id="history" hidden>
+        <div class="row filters">
+          <select id="sessionChoice" aria-label="Session"></select>
+          <select id="filter" aria-label="Event filter"></select>
+          <button id="compare">Compare</button>
+        </div>
+        <div id="comparison" class="panel" hidden>
+          <select id="otherSession" aria-label="Compare with"></select>
+          <div id="compareTable"></div>
+        </div>
+        <div class="panel">
+          <div class="logHead" hidden>
+            <span>Start</span><span>Posture</span>
+            <div class="row"><span id="startTime"></span><span id="endTime"></span></div>
+            <span>Duration</span>
+          </div>
+          <div id="historyList"></div>
+        </div>
+      </section>
+      <section id="settings" hidden>
+        <h2>Profiles</h2>
+        <div class="panel" id="accounts">
+          <label>Current profile<select id="profile"><option value="">Guest</option></select></label>
+          <form class="row" id="newProfile">
+            <input id="name" placeholder="Name" aria-label="New profile name" required maxlength="32" autocomplete="off"/>
+            <button>Add profile</button>
+          </form>
+          <p id="profileStatus" role="status">Switching profiles starts a new session.</p>
+          <button id="removeProfile" class="link" hidden>Remove profile</button>
+        </div>
+        <h2>Reminders</h2>
+        <div class="panel">
+          <label>Break interval<select id="interval"><option value="15">15 min</option><option value="30">30 min</option><option value="45" selected>45 min</option><option value="60">60 min</option><option value="0">Off</option></select></label>
+          <label>Posture reminder<select id="remind"><option value="0">Off</option><option value="5">After 5 seconds</option><option value="15">After 15 seconds</option><option value="30">After 30 seconds</option></select></label>
+        </div>
+        <h2>Appearance</h2>
+        <div class="panel">
+          <label>Theme<select id="theme"><option value="light">Light</option><option value="dark">Dark</option></select></label>
+          <label>Text size<select id="size"><option value="16">Standard</option><option value="19">Large</option></select></label>
+          <label>Distance units<select id="units"><option>cm</option><option>mm</option></select></label>
+        </div>
+      </section>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
