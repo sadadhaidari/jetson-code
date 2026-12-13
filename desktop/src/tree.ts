@@ -12,6 +12,7 @@ for (let i=0;i<stages.length-1;i++) {
   connect(stages[i],stages[i+1]);
   connect(stages[i],"hold");
 }
+connect("timing","hold");
 connect("timing","wait");
 connect("timing","proposal");
 
@@ -21,6 +22,10 @@ function drawRoutes() {
   const slim = get("verify").offsetTop > get("sense").offsetTop;
   for (const {from,to,line} of lines) {
     const a = get(from).getBoundingClientRect(), b = get(to).getBoundingClientRect();
+    const postureBranch = from === "timing" && to === "hold";
+    const visible = !postureBranch || map.classList.contains("posturePath");
+    line.style.display = visible ? "" : "none";
+    if (!visible) continue;
     const end = outputs.includes(to);
     // On narrow windows the diagram turns 90 degrees.
     const across = slim ? end : !end;
@@ -47,7 +52,7 @@ export function pulse(start = "") {
     for (const animation of node.getAnimations()) animation.cancel();
   }
   const path = !start ? route : route.includes(start) ? route.slice(route.indexOf(start)) :
-    [start, ...lines.filter(edge => edge.from === start).map(edge => edge.to)];
+    [start, ...lines.filter(edge => edge.from === start && !edge.line.style.display).map(edge => edge.to)];
   path.forEach((id,i) => {
     get(id).animate([
       {boxShadow:"0 0 0 0 #3885ff00"},
@@ -58,8 +63,10 @@ export function pulse(start = "") {
 }
 trace.onclick = () => pulse();
 export function tracePath(stage: number, outcome: string) {
-  if (last === stage + outcome) return;
-  last = stage + outcome;
+  const key = map.className + stage + outcome;
+  if (last === key) return;
+  last = key;
+  drawRoutes();
   route = outcome ? [...stages.slice(0,stage+1),outcome] : [];
   trace.disabled = !route.length;
   for (const id of [...stages,...outputs]) {

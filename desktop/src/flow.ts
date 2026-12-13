@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { Snapshot } from "./hub";
+import { webcamPose } from "./webcam";
 import { showMonitor } from "./monitor";
 import { showRules } from "./rules";
 import { tracePath, showTip, pulse } from "./tree";
@@ -121,16 +122,17 @@ function device(d: Decision | null, status: string, name: string, action: string
   const lean = d?.rgb?.events.includes("posture_reminder");
   const change = d?.posture === "side_offset" ? "Side Lean" : d?.posture === "backward_offset" ? "Backward Lean" : "Forward Lean";
   label(get("lightReason"),!d ? "No active decision. The lightbar stays soft white." : signal === "reminder" ?
-    lean ? change + " · " + d!.reminderDelay + " s reminder · Posture scores use a separate 5 s check." :
+    lean ? change + " triggered the light after " + d!.reminderDelay + " seconds. Posture grades use a 5-second check." :
       "A posture score stayed outside its recovery range for 5 s." :
     signal === "move" ? "The dashed outline marks the target. Motor output is off." :
     d.axis ? "Dashed blue lines show the proposed screen position." : "No axis selected. The screen stays in place.");
-  get("lightReason").hidden = signal !== "reminder";
+  get("lightReason").hidden = true;
   const rgb = d?.rgb?.color_rgb ?? [255,247,232];
   const light = "rgb(" + rgb.join(",") + ")";
   get("lamp").style.setProperty("--lamp",light);
   get("lamp").dataset.tip = tip + " " + get("lightReason").textContent + " RGB (" + rgb.join(", ") + ").";
-  detail("lamp",color + " · " + title);
+  detail("lamp", color);
+  get("lamp").setAttribute("aria-label", title + " (" + color + ")");
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const position = (!reduced && d?.movingScreen) || d?.screen || null;
   showMonitor(d,position,rgb);
@@ -141,22 +143,90 @@ function device(d: Decision | null, status: string, name: string, action: string
   label(get("depthNow"), position ? Math.round(position[2]) + " mm" : "—");
 }
 
+function showWebcam(s: Snapshot, d: Decision | null) {
+  const pose = webcamPose(s);
+  const { stage, count, calibrated, verdict } = pose;
+  const format = (value: number | null | undefined, unit: string) =>
+    value == null ? "—" : Number(value.toFixed(1)) + unit;
+  label(get("readingBasis"), calibrated ? "From Reference" : "Camera Measurements");
+  label(get("liveSide"), format(pose.side, "%"));
+  label(get("liveRoll"), format(pose.roll, "°"));
+  label(get("liveShoulders"), format(pose.shoulders, "°"));
+
+  const people = s.anchors?.people ?? 0;
+  const status = { starting: "Connecting", waiting: "Waiting", paused: "Paused", live: "Hold", failed: "Unavailable", off: "Off" }[s.state];
+  const reference = s.capturing ? (s.progress ?? 0) + "%" : calibrated ? "Set" : s.ready ? "Ready to Scan" : "—";
+  const feedback = stage < 0 ? "—" : stage < 2 ? "Not Tracked" : s.capturing ? "Scanning" : stage === 2 ? reference : verdict;
+  detail("sense", stage < 0 ? status : people === 1 ? "1 Person" : people + " People");
+  detail("verify", stage < 0 ? "—" : count + " of 5 Points");
+  detail("position", stage >= 2 ? reference : "—");
+  detail("postureGate", stage === 4 ? "3 Measured" : "—");
+  detail("axis", stage === 4 ? pose.good + " of 3 Good" : "—");
+  detail("timing", stage === 4 ? verdict === "Adjust" ? "Confirmed" : verdict === "Checking" ? "Checking" : "Clear" : "—");
+  get("timing").querySelector("i")!.style.transform = "scaleX(0)";
+  detail("hold", stage < 0 ? status : stage < 2 ? "Find Landmarks" : stage === 2 ? "Set Reference" : "Check Duration");
+  detail("wait", "Within Range");
+  detail("proposal", "Outside Range");
+  explanation = s.state === "starting" ? "Opening the Jetson webcam." :
+    s.state === "waiting" ? "Waiting for the next camera frame." :
+    stage < 0 ? "Start or resume the webcam." :
+    people > 1 ? "Keep one person in view." :
+    stage < 2 ? "Face the camera with both eyes, nose and shoulders visible." :
+    s.capturing ? "Hold still while the Jetson saves your reference." :
+    !calibrated ? s.ready ? "Sit upright and select Set Reference." : "Face the camera and hold still." :
+    get("nextAction").textContent!;
+  if (s.notice) explanation = s.notice;
+  const tips: Record<string, string> = {
+    sense: "The Jetson runs YOLO on each webcam frame. Only one person can set a reference.",
+    verify: "Tracking needs both eyes, the nose and both shoulders.",
+    position: "Use an eight-second scan to save your usual seated position.",
+    postureGate: "The Jetson compares head tilt, shoulder tilt and sideways shift with your reference.",
+    axis: "Each score compares the change with its limit. Open Posture Scores for the values.",
+    timing: "The Jetson checks whether a change persists for five seconds.",
+    hold: "Waiting for a valid pose, reference or completed check.",
+    wait: "The Jetson reports good posture. The light stays white.",
+    proposal: "A sustained change needs attention. The webcam cannot measure screen depth.",
+  };
+  for (const id in tips) get(id).dataset.tip = tips[id];
+  device(d, status, feedback, "Depth Required");
+  if (stage >= 0) note("Posture", feedback);
+  tracePath(pose.lastStep, pose.outcome);
+  explain();
+}
+
+function setInput(webcam: boolean) {
+  get("workspace").classList.toggle("webcam", webcam);
+  get("webcamReadings").hidden = !webcam;
+  const names = webcam
+    ? ["YOLO", "Landmarks", "Reference", "Posture", "Limits", "5 s Check", "Waiting", "Good Posture", "Adjust Posture"]
+    : ["Camera Input", "User & Desk", "Screen Error", "Posture Check", "Axis Selection", "Timing Check", "Hold", "Wait", "Move"];
+  ["sense","verify","position","postureGate","axis","timing","hold","wait","proposal"].forEach((id, index) =>
+    label(get(id).querySelector("b")!, names[index]));
+  get("flowMap").classList.toggle("posturePath", webcam);
+  label(get("directionTitle"), webcam ? "Posture" : "Movement");
+  label(get("detailTitle"), webcam ? "Motor Lock" : "Target");
+}
+
 export function showFlow(s: Snapshot, demo: boolean, webcam: boolean) {
   const d = s.state === "live" && !s.capturing ? s.decision ?? null : null;
   get("poseControl").hidden = !demo;
   selector.disabled = !d || !demo;
   if (!d || d.position === requested) requested = "";
   if (!requested) selector.value = d?.position ?? "auto";
-  const input = demo ? "Simulated Input" : webcam ? "Webcam · 2D" : "OAK-D";
-  if (!d || source !== input) {
+  const input = demo ? "Simulated Input" : webcam ? "Webcam (2D)" : "OAK-D";
+  if ((!d && !(webcam && s.capturing)) || source !== input) {
     if (previous) history.replaceChildren();
-    if (source !== input) inspect("");
+    if (source !== input) {
+      inspect("");
+      setInput(webcam);
+    }
     source = input;
     previous = "";
   }
   label(get("flowSource"),input);
   label(get("flowFrame"), d ? "Frame " + d.frame : "");
   showRules(d);
+  if (webcam) return showWebcam(s, d);
   const count = demo ? Object.keys(s.points ?? {}).length : Object.keys(s.tracking?.points ?? {}).length;
   const tips: Record<string,string> = {
     sense: demo ? "Five simulated landmarks provide the eye and shoulder midpoints. Next, check the user and desk." :
@@ -180,7 +250,7 @@ export function showFlow(s: Snapshot, demo: boolean, webcam: boolean) {
     history.dataset.empty = status;
     for (const id in tips) detail(id,id === "sense" ? status : "—");
     label(get("flowStatus"),status);
-    device(null,status,"No Movement","No active target");
+    device(null,status,"None","—");
     explanation = "A fresh frame is required before the device can respond.";
   } else {
     const axis = d.axis;
@@ -199,8 +269,7 @@ export function showFlow(s: Snapshot, demo: boolean, webcam: boolean) {
     const remaining = ready && goal && d.movingScreen ? Math.round(Math.abs(goal[i] - d.movingScreen[i])) : null;
     const target = axis && goal ? name + " to " + Math.round(goal[i]) + " mm" : "";
     const limited = axis && d.bounded && d.desired && d.bounded[i] !== d.desired[i];
-    const path = axis && d.screen && goal ? Math.round(d.screen[i]) + " → " + Math.round(goal[i]) + " mm" +
-      (limited ? " · Travel Limit" : " · " + name) : "";
+    const path = axis && d.screen && goal ? Math.round(d.screen[i]) + " → " + Math.round(goal[i]) + " mm" : "—";
     const time = Math.min(3,d.seconds ?? 0);
     progress = cooldown ? 1 - d.cooldown / 5 : time / 3;
     const timer = cooldown ? d.cooldown.toFixed(1) + " s left" : (Math.floor(time*10)/10).toFixed(1) + " / 3.0 s";
@@ -210,10 +279,10 @@ export function showFlow(s: Snapshot, demo: boolean, webcam: boolean) {
     detail("sense",count + " of 5 Points");
     detail("verify",stage < 1 ? "—" : stage === 1 ? "Unconfirmed" : demo ? "Demo Profile" : "Confirmed");
     label(get("position").querySelector("b")!,ready ? "Initial Error" : "Screen Error");
-    detail("position",d.error ? "Y " + Math.round(d.error[1]) + " · Z " + Math.round(d.error[2]) + " mm" : "—");
+    detail("position",d.error ? "Y " + Math.round(d.error[1]) + "   Z " + Math.round(d.error[2]) + " mm" : "—");
     const depthBlocked = d.posture==="forward_offset" || d.posture==="backward_offset";
     detail("postureGate",stage<3 ? "—" : d.posture==="side_offset" ? "All Axes Blocked" : depthBlocked ? "Depth Blocked" : "Within Reference");
-    detail("axis",axis ? name + " · " + score : stage >= 4 ? "None Allowed" : "—");
+    detail("axis",axis ? name + " " + score : stage >= 4 ? "None Allowed" : "—");
     detail("timing",stage === 5 ? timer : "—");
     detail("hold",held ? blocked : "If Blocked");
     detail("wait",outcome === "wait" ? cooldown ? "Cooldown" : "Checking " + name : "If Pending");
@@ -237,8 +306,10 @@ export function showFlow(s: Snapshot, demo: boolean, webcam: boolean) {
     if (d.error) tips.position += " Side error is " + Math.round(d.error[0]) + " mm.";
     if (held) tips.hold = explanation;
     if (axis) tips.axis += " " + name + " scored " + score + ".";
-    device(d,held ? "Hold" : ready ? "Simulated Move" : "Wait · " + timer,
-      held ? "No Movement" : !ready ? "Proposed " + move : remaining != null ? remaining + " mm Remaining" : move, held ? blocked : path);
+    label(get("directionTitle"), held ? "Movement" : ready ? "Remaining" : "Proposed");
+    label(get("detailTitle"), held ? "Reason" : limited ? "Travel Limit" : name);
+    device(d, held ? "Hold" : ready ? "Simulated Move" : "Wait (" + timer + ")",
+      held ? "None" : remaining != null ? remaining + " mm" : move, held ? blocked : path);
     note(held ? "Hold" : ready ? "Move" : "Wait",held ? blocked : ready ? target : cooldown ? "Cooldown" : "Checking " + name);
   }
   for (const id in tips) get(id).dataset.tip = tips[id];

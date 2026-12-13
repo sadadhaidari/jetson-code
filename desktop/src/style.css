@@ -81,7 +81,6 @@ summary svg:last-child { margin-left:auto; width:.9rem; }
 #tracking-state { color:var(--sub); font-size:.86rem; }
 .previewFrame { position:relative; display:grid; place-items:center; overflow:hidden; background:var(--sheet); min-height:20rem; border-radius:.65rem; }
 #feed { background:#14181c; }
-[data-theme=dark] #model { filter:invert(1) hue-rotate(180deg); }
 #feed,#rendered { position:absolute; inset:0; display:grid; place-items:center; }
 #feed,.mirror #model { transform:scaleX(-1); }
 #model,#preview-image,#joints { position:absolute; width:100%; height:100%; object-fit:contain; }
@@ -156,6 +155,7 @@ footer .link { margin-left:auto; }
 #breakUnit { font-size:.7rem; color:var(--sub); }
 .sectionTitle { border-top:1px solid var(--line); padding-top:.95rem; margin-top:1.15rem; flex-wrap:wrap; }
 .sectionTitle>div { display:flex; align-items:baseline; flex-wrap:wrap; gap:.75rem; margin-right:auto; }
+#sampleNote { font-size:.76rem; color:var(--sub); border-left:1px solid var(--line); padding-left:.75rem; }
 .sectionTitle h2 { font-size:1.18rem; }
 #totals { display:grid; grid-template-columns:repeat(4,1fr); margin:.85rem 0 .9rem; }
 #totals div+div { padding-left:1.4rem; border-left:1px solid var(--line); }

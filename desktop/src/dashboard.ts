@@ -113,7 +113,7 @@ function clock(log: Timeline, second: number, precise = false) {
 }
 
 function sessionName(log: Timeline) {
-  return names[log.source] + " · " + clock(log, 0, true) + " · " + duration(log.elapsed);
+  return names[log.source] + " at " + clock(log, 0, true) + " (" + duration(log.elapsed) + ")";
 }
 
 const tabs = Array.from(document.querySelectorAll<HTMLButtonElement>("#ruleTabs button"));
@@ -332,7 +332,7 @@ function checkReminders(log: Timeline) {
   const reminder = due
     ? "Break Due"
     : last && delay && isEvent(last) && lengthOf(last) >= delay
-      ? names[last.kind] + " · Check your posture"
+      ? "Check your posture (" + names[last.kind] + ")"
       : "";
   const key = due ? "break" : reminder + last?.start;
   if (!reminder) byId("reminder").hidden = true;
@@ -366,13 +366,13 @@ function renderOverview() {
     "conic-gradient(var(--plot) " + (interval ? 100 - (remaining * 100) / interval : 0) + "%,var(--fill) 0)";
   text("breakAction", paused ? "Resume" : "Take a Break");
   byId<HTMLButtonElement>("breakAction").disabled = off;
+  byId("sampleNote").hidden = log?.source !== "demo";
   text(
     "sessionTime",
     log
       ? clock(log, 0) +
           " – " +
-          clock(log, elapsed) +
-          (log.source === "demo" ? " · Includes 24 min of sample data" : "")
+          clock(log, elapsed)
       : "No active session",
   );
   const stats = [
@@ -522,9 +522,9 @@ function drawTrend() {
   const interval = log.intervals.find((row) => second <= row.end);
   const label =
     clock(log, second, true) +
-    " · " +
+    "   " +
     (value === null ? "Unavailable" : format(value)) +
-    (interval ? " · " + names[interval.kind] : "");
+    (interval ? " (" + names[interval.kind] + ")" : "");
   cursor.setAttribute("aria-valuetext", label);
   text("hint", label);
   if (inspecting) {
@@ -624,9 +624,9 @@ function drawBars() {
     button.dataset.end = String(durations ? rows[0].end : start + (i + 1) * size);
     button.onpointerenter = button.onpointerleave = button.onfocus = button.onblur = () => drawTrend();
     const title = durations
-      ? names[rows[0].kind] + " · " + duration(value)
+      ? names[rows[0].kind] + " for " + duration(value)
       : value + (value === 1 ? " event" : " events");
-    button.title = label + " · " + title;
+    button.title = title + " at " + label;
     button.setAttribute("aria-label", button.title);
     button.onclick = () => go("history", "events", rows);
   });
@@ -674,7 +674,7 @@ function renderSessions(kind = "all", rows?: Interval[]) {
     const aStats = totals(selected),
       bStats = totals(b);
     const rows = [
-      ["Session", names[selected.source] + " · " + clock(selected, 0, true), names[b.source] + " · " + clock(b, 0, true)],
+      ["Session", names[selected.source] + " at " + clock(selected, 0, true), names[b.source] + " at " + clock(b, 0, true)],
       ["Tracked", duration(aStats.tracked), duration(bStats.tracked)],
       ["Events", aStats.events.length, bStats.events.length],
       ["Time in Events", duration(aStats.seconds), duration(bStats.seconds)],

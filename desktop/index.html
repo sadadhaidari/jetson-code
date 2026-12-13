@@ -89,16 +89,25 @@
           <span class="visuallyHidden" id="preview-announcement" role="status"></span>
         </section>
         <div id="deviceBody" hidden>
-          <div class="projection"><span>Front · X–Y</span><canvas id="frontView" aria-label="Screen height and lateral alignment"></canvas></div>
-          <div class="projection"><span>Side · Z–Y</span><canvas id="sideView" aria-label="User position, line of sight and screen displacement"></canvas></div>
+          <div class="projection"><span>Front <small>X–Y</small></span><canvas id="frontView" aria-label="Screen height and lateral alignment"></canvas></div>
+          <div class="projection"><span>Side <small>Z–Y</small></span><canvas id="sideView" aria-label="User position, line of sight and screen displacement"></canvas></div>
         </div>
+        <section id="webcamReadings" hidden>
+          <h2 id="readingBasis">Camera Measurements</h2>
+          <dl>
+            <div><dt>Head Tilt</dt><dd id="liveRoll">—</dd></div>
+            <div><dt>Shoulder Tilt</dt><dd id="liveShoulders">—</dd></div>
+            <div title="Head position relative to the center of the shoulders, as a percentage of shoulder width."><dt>Sideways Shift</dt><dd id="liveSide">—</dd></div>
+          </dl>
+          <button id="liveScan" disabled>Set Reference (8 s)</button>
+        </section>
         <section id="result" hidden>
           <div id="movementSummary">
-            <span id="motionLabel">Waiting</span>
-            <strong id="direction">No Movement</strong>
-            <span id="motionDetail"></span>
-            <div>Height <b id="heightNow">—</b></div>
-            <div>Depth <b id="depthNow">—</b></div>
+            <div><span id="actionTitle">Screen</span><strong id="motionLabel">Waiting</strong></div>
+            <div><span id="directionTitle">Movement</span><b id="direction">None</b></div>
+            <div><span id="detailTitle">Target</span><b id="motionDetail"></b></div>
+            <div><span>Height</span><b id="heightNow">—</b></div>
+            <div><span>Depth</span><b id="depthNow">—</b></div>
           </div>
           <div id="lightReason"></div>
           <div class="explain"><b id="explainTitle">Why</b><span id="why"></span><button class="link" id="follow" hidden>Follow Live</button></div>
@@ -197,7 +206,7 @@
           <dl id="measurements"></dl>
 
           <progress id="reference-progress" max="100" value="0" aria-label="Reference progress" hidden></progress>
-          <button id="reference" class="link" aria-disabled="true">Quick Scan · 8 s</button>
+          <button id="reference" class="link" aria-disabled="true">Quick Scan (8 s)</button>
           </div>
         </section>
         <div id="current" class="panel">
@@ -228,7 +237,7 @@
       </footer>
       <section id="overview">
         <div class="sectionTitle row">
-          <div><h2>Session Summary</h2><span id="sessionTime"></span></div>
+          <div><h2>Session Summary</h2><span id="sessionTime"></span><small id="sampleNote" hidden>24 min of sample data</small></div>
           <select id="range" aria-label="Chart range" title="Time shown on both charts"><option value="0">Full Session</option><option value="900">15 min</option><option value="300">5 min</option><option value="60">1 min</option></select>
           <button class="link" data-go="history">View History <i data-lucide="chevron-right"></i></button>
         </div>

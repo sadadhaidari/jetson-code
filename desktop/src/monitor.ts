@@ -140,8 +140,8 @@ function draw(canvas: HTMLCanvasElement, profile: boolean) {
     c.lineTo(shoulderX-74*k,base-4);
     c.stroke();
     line(eyeX,eyeY,shoulderX,shoulderY,sub,1,[2,3]);
-    mark(shoulderX,shoulderY,2.7);
-    mark(X(nose[2]),Y(nose[1]),1.9);
+    mark(shoulderX,shoulderY,2.7,blue);
+    mark(X(nose[2]),Y(nose[1]),2.3,blue);
     line(x,eyeY,eyeX,eyeY,sub,1,[5,4]);
     line(x,y,eyeX,eyeY,ink,1.2);
     const angle = Math.atan2(y-eyeY,Math.hypot(eyeX-x,(view[0]-screen[0])*k));
@@ -155,7 +155,7 @@ function draw(canvas: HTMLCanvasElement, profile: boolean) {
     const distance = Math.hypot(...view.map((v,i)=>v-screen![i]));
     text(Math.round(distance)+" mm",x+.42*(eyeX-x),y+.42*(eyeY-y),ink);
     text("Eye Level",x+1,eyeY-11,sub,"left");
-    mark(eyeX,eyeY,2.8);
+    mark(eyeX,eyeY,2.8,blue);
     const bottom = base-17;
     line(x,y,x,bottom,sub,.9,[3,4]);
     line(eyeX,eyeY,eyeX,bottom,sub,.9,[3,4]);

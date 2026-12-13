@@ -51,7 +51,7 @@ function note(data: Tracking | null | undefined, demo: boolean, webcam: boolean,
 
 export function showTracking(snapshot: Snapshot, demo: boolean, webcam: boolean) {
   const data = snapshot.state === "live" ? snapshot.tracking : null;
-  set("engine", data ? "YOLO · " + data.backend : "Jetson");
+  set("engine", data ? "YOLO (" + data.backend + ")" : "Jetson");
   set("sampleId", data ? "Frame " + data.frame : "");
   set("fps", data?.fps?.toFixed(1) ?? "—");
   set("trackedFps", data?.trackedFps?.toFixed(1) ?? "—");

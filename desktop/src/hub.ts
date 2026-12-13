@@ -186,9 +186,9 @@ function renderMeasurements(snapshot: Snapshot) {
   document.getElementById("reviewPosture")!.hidden = !setup && !measured;
   label(document.getElementById("guided")!, readings ? "Recalibrate" : "Guided Setup");
   label(document.getElementById("setupTitle")!, snapshot.capturing ? "Scanning" : readings ? "Reference Set" : "Set Your Reference");
-  label(document.getElementById("setupNote")!, snapshot.capturing ? "Hold still while EAMA sets your reference." : readings
+  label(setupNote, snapshot.notice || (snapshot.capturing ? "Hold still while EAMA sets your reference." : readings
     ? "These readings show how far you moved from your saved position."
-    : "Sit in your usual position. The scan takes 8 seconds.");
+    : "Sit in your usual position. The scan takes 8 seconds."));
   reference.hidden = !readings || !!snapshot.capturing;
   document.getElementById("guided")!.hidden = !!snapshot.capturing;
   const note = measured && hold != null ? "Above 1× starts a " + hold + " s check. Resets at 0.60×." :
@@ -224,7 +224,7 @@ function render(snapshot: Snapshot) {
   rendered.hidden = !active || (!demo && mode === "video");
   rendered.parentElement!.classList.toggle("split", !rendered.hidden && !feed.hidden);
   rendered.classList.toggle("mirror", !demo);
-  drawFigure(rendered.hidden ? null : lastPose);
+  drawFigure(rendered.hidden ? null : lastPose, mode === "both" && !demo ? anchors?.aspect : undefined);
   modelHint.hidden = rendered.hidden || !!lastPose || demo;
   label(
     modelHint,
@@ -255,21 +255,15 @@ function render(snapshot: Snapshot) {
   label(tracking, active && !paused && cause ? metrics[cause] : calibrating ? `${snapshot.progress}%` : "");
   label(preview, inactive ? "Start" : "Stop");
   label(toggleTracking, paused ? "Resume" : "Pause");
-  label(reference, "Quick Scan · 8 s");
-  let note = "";
-  if (snapshot.posture === "unavailable")
-    note = webcam
-      ? "Keep your nose, eyes and shoulders in view."
-      : "Keep one person in view with clear depth.";
-  if (snapshot.posture === "uncalibrated") note = "Level the camera and sit with your back supported.";
-  if (calibrating) note = demo ? "Capturing neutral pose…" : "Hold still for 8 seconds.";
-  if (paused && !demo) note = "Camera preview stays on.";
-  if (webcam && snapshot.readings) note = "Sideways shift uses shoulder width.";
-  label(setupNote, snapshot.notice ?? note);
+  label(reference, "Quick Scan (8 s)");
   progress.hidden = !calibrating;
   progress.value = snapshot.progress ?? 0;
   preview.setAttribute("aria-disabled", String(busy));
   const canSet = state === "live" && snapshot.ready && !calibrating;
+  const scan = document.querySelector<HTMLButtonElement>("#liveScan")!;
+  scan.disabled = !canSet || busy;
+  label(scan, calibrating ? "Scanning " + (snapshot.progress ?? 0) + "%" :
+    snapshot.readings ? "Recalibrate (8 s)" : "Set Reference (8 s)");
   reference.setAttribute("aria-disabled", String(busy || !(canSet || (demo && state === "failed"))));
   toggleTracking.setAttribute("aria-disabled", String(busy || !(active || state === "waiting")));
   renderMeasurements(snapshot);
@@ -368,6 +362,9 @@ for (const source of sources) {
   source.addEventListener("change", () => {
     demo = source.value === "demo";
     webcam = source.value === "webcam";
+    mode = webcam ? "both" : "video";
+    for (const choice of views.querySelectorAll("button"))
+      choice.setAttribute("aria-pressed", String(choice.dataset.mode === mode));
     void changePreview(true);
     if (!demo && !document.querySelector("#tracking:not([hidden]),#workspace.flowView") && !localStorage.getItem(introKey()))
       openGuide();
@@ -376,6 +373,7 @@ for (const source of sources) {
 preview.addEventListener("click", () => {
   if (!busy) void changePreview(current.state === "off" || current.state === "failed");
 });
+document.getElementById("liveScan")!.onclick = () => reference.click();
 reference.addEventListener("click", () => {
   if (demo && current.state === "failed") void changePreview(true);
   else void send("reference", reference);

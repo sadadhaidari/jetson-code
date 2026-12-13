@@ -64,8 +64,8 @@ export function showRules(d: Decision|null) {
       ". After travel limits " + mm(d.bounded?.[i]) + "." : "The desk reference and axis limits are unavailable.";
   }
   const side = d?.offset?.head_side_mm, forward = d?.offset?.head_forward_mm;
-  set(gates[0],mm(side)+" · Beyond ±"+mm(d?.sideLimit)+" blocks all axes.");
-  set(gates[1],mm(forward)+" · Beyond ±"+mm(d?.leanLimit)+" blocks depth.");
+  set(gates[0],mm(side)+" (limit ±"+mm(d?.sideLimit)+"). A larger shift blocks all axes.");
+  set(gates[1],mm(forward)+" (limit ±"+mm(d?.leanLimit)+"). A larger shift blocks depth.");
   if (!d?.sideLimit) for (const gate of gates) set(gate,"No Desk Reference");
   const bypass = d?.axis && d.scores && d.scores[d.axis] > 2;
   set(get("cooldown"),d?.cooldown ? bypass ? "Cooldown Bypassed" : d.cooldown.toFixed(1)+" s Cooldown" : "");
