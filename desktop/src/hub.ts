@@ -7,12 +7,12 @@ import { introKey, openGuide, resetGuide, setupGuide, updateGuide } from "./guid
 import { cancelBreak, showReading, startTimeline, stopTimeline } from "./dashboard";
 
 const metrics = {
-  forward: "Forward shift",
-  side: "Sideways shift",
-  pitch: "Head pitch",
-  roll: "Head tilt",
-  turn: "Head turn",
-  shoulders: "Shoulder tilt",
+  forward: "Forward Shift",
+  side: "Sideways Shift",
+  pitch: "Head Pitch",
+  roll: "Head Tilt",
+  turn: "Head Turn",
+  shoulders: "Shoulder Tilt",
 };
 type Metric = keyof typeof metrics;
 interface PostureScore {
@@ -72,7 +72,18 @@ const rows = (Object.keys(metrics) as Metric[]).map((key) => {
   const scoreRow = scoreRows.insertRow();
   const metric = document.createElement("th");
   metric.scope = "row";
-  metric.textContent = metrics[key];
+  const rule = document.createElement("button");
+  rule.className = "rule";
+  rule.textContent = metrics[key];
+  rule.dataset.tip = {
+    forward: "How far the head moves toward the screen relative to the shoulders. Depth is required.",
+    side: "How far the head shifts from the shoulder center. The webcam uses a percentage of shoulder width.",
+    pitch: "How far the head nods up or down from the reference. Depth is required.",
+    roll: "How far the eye line tilts toward either shoulder.",
+    turn: "How far the head turns left or right. Depth is required.",
+    shoulders: "How far the line between the shoulders tilts from the reference.",
+  }[key] + " The score divides the size of the change by your limit.";
+  metric.append(rule);
   scoreRow.append(metric);
   const status = document.createElement("span");
   const change = scoreRow.insertCell();
@@ -84,11 +95,11 @@ const rows = (Object.keys(metrics) as Metric[]).map((key) => {
 
 const postureLabels: Record<string, string> = {
   unavailable: "Looking for landmarks",
-  uncalibrated: "Set a reference",
+  uncalibrated: "Set a Reference",
   calibrating: "Hold still",
-  aligned: "Good posture",
-  checking: "Checking posture",
-  adjust: "Bad posture",
+  aligned: "Good Posture",
+  checking: "Checking Posture",
+  adjust: "Bad Posture",
   paused: "Paused",
 };
 
@@ -144,11 +155,11 @@ function renderMeasurements(snapshot: Snapshot) {
     } else {
       label(limit, "—");
       label(score, "—");
-      label(status, needsDepth ? "No depth" : "—");
+      label(status, needsDepth ? "No Depth" : "—");
       status.removeAttribute("data-grade");
     }
   }
-  label(scoreSummary, measured ? good + " of " + measured + " good" : "Not scored");
+  label(scoreSummary, measured ? good + " of " + measured + " Good" : "Not Scored");
   const setup = snapshot.state === "live" && snapshot.posture === "uncalibrated" && !snapshot.capturing;
   document.getElementById("scoreSetup")!.hidden = !setup;
   const hold = readings?.dwellSeconds;

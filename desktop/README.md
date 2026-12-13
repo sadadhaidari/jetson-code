@@ -4,7 +4,9 @@ Use **Demo** for a sample session. **Webcam** uses the Jetson for 2D tracking. *
 
 Open **Calibration** and choose **Guided setup**. Keep both eyes, your nose and both shoulders in view for eight seconds.
 
-**Decisions** shows each score, the active checks and the last six decisions. A score above 1× starts a five-second check. It resets at 0.60× or below. Motor output stays off.
+**Decisions** shows the active path and why the monitor holds, waits or moves. Select a step to inspect it. Hover over a rule or focus it with Tab for details.
+
+In Demo, change **User Position** to move the person or select **Auto**. The front and side drawings show the screen center in millimeters. The support is schematic. The lightbar stays soft white during normal use. Mist blue marks a move and peach marks a posture reminder. The app sends no motor or light commands.
 
 ## Windows
 

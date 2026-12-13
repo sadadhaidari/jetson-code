@@ -2,18 +2,44 @@
 
 from time import monotonic
 
+from decision.ergonomics import checkScreenPlacement
+from decision.packets import lightbar
 from decision.logic import DecisionLogic
 from headGeometry import landmarkIndices
 
 
-def decisionTrace(engine, packet, now):
+def decisionTrace(engine, packet, now, posture=None):
     record = engine.processFrame(packet, now)
     choice = record["decision"]
     calc = record["calculations"]
     axis = record["motors"]["axis"]
     if not axis and engine.direction:
         axis = engine.direction[0]
+    settings = engine.calibration
+    device = engine.device
+    bands = settings.get("bands_mm", {})
+    placement = checkScreenPlacement(calc.get("viewing_xyz_mm"), device, bands.get("x"))
+    reminders = [name for name, (_, sent) in engine.reminders.items() if sent]
     return {
+        "rgb": lightbar(choice["state"], choice["reason"], reminders, posture),
+        "viewing": calc.get("viewing_xyz_mm"),
+        "landmarks": calc.get("landmarks_xyz_mm"),
+        "screen": device.get("screen_xyz_mm"),
+        "desired": choice["desired_xyz_mm"],
+        "bounded": calc.get("bounded_xyz_mm"),
+        "limits": device.get("travel_mm"),
+        "enabled": settings.get("enabled_axes", []),
+        "bands": bands,
+        "uncertainty": settings.get("uncertainty_mm", {}),
+        "offset": calc.get("posture_changes"),
+        "sideLimit": settings.get("side_lean_tolerance_mm"),
+        "leanLimit": settings.get("lean_tolerance_mm"),
+        "ageLimit": settings.get("max_input_age_s"),
+        "reminderDelay": settings.get("reminder_seconds"),
+        "events": record["rgb"]["events"],
+        "blockers": record["motors"]["blockers"],
+        "placement": placement["checks"],
+        "cooldown": max(0, 5 - (now - engine.completed_at)) if engine.completed_at is not None else 0,
         "frame": record["source_frame"],
         "state": choice["state"],
         "reason": choice["reason"],
@@ -32,7 +58,7 @@ class CameraFlow:
         self.engine = DecisionLogic({"max_input_age_s": 0.5})
         self.engine.command("start")
 
-    def update(self, data):
+    def update(self, data, posture=None):
         now = monotonic()
         points = data["points"]
         landmarks = {}
@@ -51,4 +77,4 @@ class CameraFlow:
             "status": "tracking" if len(points) == len(landmarkIndices) else "lost",
             "landmarks": landmarks, "rgb_depth_delta_ms": data["pairGapMs"],
         }
-        return decisionTrace(self.engine, packet, now)
+        return decisionTrace(self.engine, packet, now, posture)

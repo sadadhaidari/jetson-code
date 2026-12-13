@@ -107,7 +107,7 @@ export function updateGuide(s: Snapshot) {
   }
   const help = guidance();
   const progress = s.progress ?? 0;
-  const titles = ["", "Get in frame", "Set your posture", "Hold still", "You're all set"];
+  const titles = ["", "Get in Frame", "Set Your Posture", "Hold Still", "You're All Set"];
   const notes = [
     "",
     help || (demo ? "Practice with the simulated model." : "Your head and shoulders are in view."),

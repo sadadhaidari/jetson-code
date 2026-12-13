@@ -3,6 +3,24 @@
 from copy import deepcopy
 
 
+lightColors = {
+    "neutral": [255, 247, 232],
+    "move": [146, 192, 230],
+    "reminder": [244, 176, 139],
+}
+
+
+def lightbar(state, reason, events, posture=None):
+    """Keep the bar warm white unless a move or a sustained posture reminder is due."""
+    signal = "neutral"
+    if reason not in ("person_not_tracked", "stale_input", "stale_capture", "duplicate_or_out_of_order"):
+        if posture == "adjust" or any(event != "alignment_reminder" for event in events):
+            signal = "reminder"
+        elif state == "candidate_ready":
+            signal = "move"
+    return {"signal": signal, "color_rgb": list(lightColors[signal]), "pattern": "steady", "events": list(events)}
+
+
 def buildOutputPacket(
     sequence,
     observation,
@@ -55,8 +73,7 @@ def buildOutputPacket(
             "dispatch_allowed": False,
             "blockers": list(blockers) + ["controller_transport_not_connected"],
         },
-        # report reminder events without inventing the team's color/pattern mapping.
-        "rgb": {"events": list(events), "color_rgb": None, "pattern": None},
+        "rgb": lightbar(state, reason, events),
         "pc": {
             "state": state,
             "reason": reason,

@@ -50,31 +50,21 @@ const names: Record<string, string> = {
   reclined: "Reclined",
   checking: "Checking",
   slouch: "Slouching",
-  forward: "Forward shift",
+  forward: "Forward Shift",
   side: "Off-center",
-  pitch: "Head pitch",
-  roll: "Head tilt",
-  turn: "Head turn",
-  shoulders: "Shoulder tilt",
+  pitch: "Head Pitch",
+  roll: "Head Tilt",
+  turn: "Head Turn",
+  shoulders: "Shoulder Tilt",
   missing: "Untracked",
   paused: "Paused",
   setup: "Calibration",
 };
 const colors: Record<string, string> = {
-  upright: "#333333",
-  aligned: "#333333",
-  reclined: "#757575",
-  checking: "#AFAFAF",
-  slouch: "#8B8B8B",
-  forward: "#575757",
-  side: "#C6C6C6",
-  pitch: "#686868",
-  roll: "#858585",
-  turn: "#484848",
-  shoulders: "#999999",
-  missing: "#D9D9D9",
-  paused: "#C9C9C9",
-  setup: "#AAAAAA",
+  upright: "#12896E", aligned: "#12896E", reclined: "#5982CA", checking: "#DA8C20",
+  slouch: "#E56854", forward: "#C54258", side: "#795CC7", pitch: "#B44585",
+  roll: "#936632", turn: "#5563AB", shoulders: "#AA514A", missing: "#98A5B6",
+  paused: "#BBC1C9", setup: "#489AB1",
 };
 const eventKinds = ["slouch", "forward", "side", "pitch", "roll", "turn", "shoulders"];
 const isEvent = (row: Interval) => eventKinds.includes(row.kind);
@@ -134,12 +124,13 @@ function go(view: string, kind = "all", rows?: Interval[]) {
   });
   if (view === "tracking" || view === "flow") {
     byId<HTMLDetailsElement>("tools").open = false;
-    document.querySelector("h1")!.textContent = view === "flow" ? "Decision flow" : "Tracking data";
+    document.querySelector("h1")!.textContent = view === "flow" ? "Decision Flow" : "Tracking Data";
   }
   const preview = view === "overview" || view === "calibration" || view === "tracking" || view === "flow";
   workspace.hidden = !preview;
   workspace.classList.toggle("flowView", view === "flow");
-  byId("logPanel").hidden = view !== "flow";
+  for (const id of ["devicePanel", "placement", "motionRules", "logPanel"])
+    byId(id).hidden = view !== "flow";
   byId("postureScores").hidden = view !== "flow";
   workspace.classList.toggle("setupView", view === "calibration" || view === "tracking");
   setExpanded(false);
@@ -175,11 +166,11 @@ function source() {
 
 function position() {
   if (source() === "webcam")
-    return { title: "Sideways shift", unit: "%", low: -20, high: 20, ref: 0, scale: 1 };
+    return { title: "Sideways Shift", unit: "%", low: -20, high: 20, ref: 0, scale: 1 };
   const scale = select("units").value === "cm" ? 10 : 1;
   if (source() === "camera")
-    return { title: "Forward shift", unit: select("units").value, low: -150, high: 150, ref: 0, scale };
-  return { title: "Viewing distance", unit: select("units").value, low: 500, high: 900, ref: 650, scale };
+    return { title: "Forward Shift", unit: select("units").value, low: -150, high: 150, ref: 0, scale };
+  return { title: "Viewing Distance", unit: select("units").value, low: 500, high: 900, ref: 650, scale };
 }
 
 function format(value: number) {
@@ -292,7 +283,7 @@ function checkReminders(log: Timeline) {
   }
   const due = interval && !remaining;
   const reminder = due
-    ? "Break due"
+    ? "Break Due"
     : last && delay && isEvent(last) && lengthOf(last) >= delay
       ? names[last.kind] + " · Check your posture"
       : "";
@@ -319,14 +310,14 @@ function renderOverview() {
   const { interval, remaining } = log ? breakTime(log) : { interval: 0, remaining: 0 };
   const paused = latest.state === "paused";
   const off = !log || !["live", "paused"].includes(latest.state);
-  text("breakTitle", paused ? "Paused" : interval && !remaining ? "Break due" : "Next break");
+  text("breakTitle", paused ? "Paused" : interval && !remaining ? "Break Due" : "Next Break");
   text("breakInfo", interval ? "Every " + duration(interval) : "Reminders off");
   text("minutes", interval ? String(Math.ceil(remaining / 60)) : "—");
   byId("breakUnit").hidden = !interval;
   byId("breakRing").title = interval ? duration(remaining) + " remaining" : "Reminders off";
   byId("breakRing").style.background =
     "conic-gradient(var(--plot) " + (interval ? 100 - (remaining * 100) / interval : 0) + "%,var(--fill) 0)";
-  text("breakAction", paused ? "Resume" : "Take a break");
+  text("breakAction", paused ? "Resume" : "Take a Break");
   byId<HTMLButtonElement>("breakAction").disabled = off;
   text(
     "sessionTime",
@@ -338,10 +329,10 @@ function renderOverview() {
       : "No active session",
   );
   const stats = [
-    ["Tracked time", duration(tracked)],
-    ["Posture events", events.length],
-    ["Time in events", duration(seconds)],
-    ["Longest event", duration(events.reduce((max, row) => Math.max(max, lengthOf(row)), 0))],
+    ["Tracked Time", duration(tracked)],
+    ["Posture Events", events.length],
+    ["Time in Events", duration(seconds)],
+    ["Longest Event", duration(events.reduce((max, row) => Math.max(max, lengthOf(row)), 0))],
   ];
   byId("totals").innerHTML = stats
     .map(([label, value]) => `<div><span>${label}</span><strong>${value}</strong></div>`)
@@ -582,7 +573,7 @@ function renderSessions(kind = "all", rows?: Interval[]) {
   function setLog(index: number) {
     selected = logs[index];
     const kinds = new Set(selected?.intervals.map((row) => row.kind));
-    filter.replaceChildren(new Option("All intervals", "all"), new Option("Posture events", "events"));
+    filter.replaceChildren(new Option("All intervals", "all"), new Option("Posture Events", "events"));
     for (const key of kinds) filter.add(new Option(names[key], key));
     if (rows) filter.add(new Option("Selected events", "selected"));
     filter.value = rows ? "selected" : kind;
@@ -611,7 +602,7 @@ function renderSessions(kind = "all", rows?: Interval[]) {
       ["Session", names[selected.source], names[b.source]],
       ["Tracked", duration(aStats.tracked), duration(bStats.tracked)],
       ["Events", aStats.events.length, bStats.events.length],
-      ["Time in events", duration(aStats.seconds), duration(bStats.seconds)],
+      ["Time in Events", duration(aStats.seconds), duration(bStats.seconds)],
     ];
     byId("compareTable").innerHTML = rows
       .map(([name, a, b]) => `<div><span>${name}</span><b>${a}</b><b>${b}</b></div>`)

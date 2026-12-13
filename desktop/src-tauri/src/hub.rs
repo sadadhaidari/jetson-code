@@ -12,8 +12,7 @@ use serde::{Deserialize, Serialize};
 use crate::session::Timeline;
 use crate::status::{SSH_PROFILE, ssh_command};
 
-const START_HUB: &str =
-    r#"cd "$HOME/projects/jetson-yolo-pose" && export PYTHONPATH="jetson${PYTHONPATH:+:$PYTHONPATH}" && exec .venv/bin/python -B -u -m hubSession"#;
+const START_HUB: &str = r#"cd "$HOME/projects/jetson-yolo-pose" && export PYTHONPATH="jetson${PYTHONPATH:+:$PYTHONPATH}" && exec .venv/bin/python -B -u -m hubSession"#;
 
 #[derive(Clone, Copy, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -98,6 +97,20 @@ pub enum Action {
     Pause,
     Resume,
     Cancel,
+    Position(DemoPosition),
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum DemoPosition {
+    Auto,
+    Neutral,
+    Higher,
+    Lower,
+    Closer,
+    Farther,
+    Lean,
+    Side,
 }
 
 struct Latest {
@@ -107,6 +120,7 @@ struct Latest {
 }
 
 struct Session {
+    source: Source,
     child: Child,
     latest: Arc<Mutex<Latest>>,
     last_ping: Instant,
@@ -170,6 +184,7 @@ impl Hub {
         let reader = Arc::clone(&latest);
         thread::spawn(move || read_stream(BufReader::new(output), &reader));
         *current = Some(Session {
+            source,
             child,
             latest,
             last_ping: Instant::now(),
@@ -255,15 +270,30 @@ impl Hub {
 
     pub fn send(&self, action: Action) -> Result<(), String> {
         let mut current = self.0.lock().map_err(|_| "Camera session unavailable.")?;
-        let input = current
+        let session = current.as_mut().ok_or("Open the preview first.")?;
+        let input = session
+            .child
+            .stdin
             .as_mut()
-            .and_then(|session| session.child.stdin.as_mut())
-            .ok_or("Open the camera preview first.")?;
+            .ok_or("The preview is closed.")?;
         let command: &[u8] = match action {
             Action::Reference => b"reference\n",
             Action::Pause => b"pause\n",
             Action::Resume => b"resume\n",
             Action::Cancel => b"cancel\n",
+            Action::Position(_) if !matches!(session.source, Source::Demo) => {
+                return Err("Position controls are only available in Demo.".into());
+            }
+            Action::Position(position) => match position {
+                DemoPosition::Auto => b"auto\n",
+                DemoPosition::Neutral => b"neutral\n",
+                DemoPosition::Higher => b"higher\n",
+                DemoPosition::Lower => b"lower\n",
+                DemoPosition::Closer => b"closer\n",
+                DemoPosition::Farther => b"farther\n",
+                DemoPosition::Lean => b"lean\n",
+                DemoPosition::Side => b"side\n",
+            },
         };
         input
             .write_all(command)

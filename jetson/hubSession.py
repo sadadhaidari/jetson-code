@@ -49,13 +49,13 @@ def cameraAnchors(result, points):
     return anchors
 
 
-def readActions(source, actions, closed, heartbeat):
+def readActions(source, actions, closed, heartbeat, demoPositions=()):
     try:
         for line in source:
             action = line.strip()
             if action == "ping":
                 heartbeat.set()
-            elif action in ("reference", "pause", "resume", "cancel"):
+            elif action in ("reference", "pause", "resume", "cancel") or action in demoPositions:
                 actions.put(action)
     finally:
         closed.set()
@@ -189,7 +189,7 @@ def streamCamera(send, actions, closed, heartbeat, webcam=False):
                     **session.status(),
                     "anchors": anchors,
                     "tracking": report,
-                    "decision": flow.update(report) if flow and report else None,
+                    "decision": flow.update(report, session.posture.assessment.result["state"]) if flow and report else None,
                     "jpeg": base64.b64encode(encoded).decode("ascii"),
                 })
 
