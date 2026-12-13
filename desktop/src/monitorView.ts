@@ -38,7 +38,7 @@ function showDistance() {
   show("depthGap", distance(values.difference));
   setScale.disabled = !d?.eyePixels;
   get("resetScale").hidden = !scale;
-  show("imageBasis", scale ? "Scaled Image" : "Image Estimate");
+  show("imageBasis", scale ? "Calibrated" : "Webcam");
 }
 
 function showMath(s: Snapshot, axis: 1 | 2) {
@@ -53,15 +53,17 @@ function showMath(s: Snapshot, axis: 1 | 2) {
   row.cells[5].textContent = values.gap == null ? "—" : signed(values.gap);
 }
 
-export function updateMonitor(s: Snapshot) {
+export function updateMonitor(s: Snapshot, refresh: boolean) {
   last = s;
-  showDistance();
+  if (refresh) showDistance();
   const position = monitorShift(s);
   get("monitorView").classList.toggle("held", !position);
   get("screenMath").hidden = !position;
   if (!position) return;
-  showMath(s, 1);
-  showMath(s, 2);
+  if (refresh) {
+    showMath(s, 1);
+    showMath(s, 2);
+  }
   offset = position;
   draw();
 }

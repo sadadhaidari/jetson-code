@@ -133,14 +133,14 @@ class CameraSimulationTests(unittest.TestCase):
         self.assertEqual(self.step()["state"], "hold")
 
     def step(self, height=0, depth=0, lean=0, side=0, scanning=False, lost=False, age=0, stereo=False,
-             posture="aligned"):
+             posture="aligned", cameraY=0):
         self.frame += 1
         points = {}
         for name, (x, y, z) in seatedPose("neutral").items():
             shoulder = "shoulder" in name
             scale = 650 / (650 + depth + (0 if shoulder else lean))
             x = (x - 40 + (0 if shoulder else side)) * scale
-            y = (y + 135 - height) * scale
+            y = cameraY + (y + 135 - height) * scale
             key, _, suffix = name.partition("_")
             points[key + suffix.title()] = {
                 "x": .5 + x / 640, "y": .5 + y / 360, "confidence": .98,
@@ -199,6 +199,62 @@ class CameraSimulationTests(unittest.TestCase):
         self.assertEqual(self.step(height=120)["seconds"], 0)
         self.assertEqual(self.step(height=70, age=550)["reason"], "stale_input")
 
+    def testSmallDipPausesTheTimer(self):
+        for _ in range(20):
+            trace = self.step(height=29)
+        for _ in range(4):
+            trace = self.step(height=24)
+        self.assertEqual(trace["reason"], "near_threshold")
+        elapsed = trace["seconds"]
+        self.assertGreater(elapsed, 1.5)
+        self.assertIsNone(trace["target"])
+        self.assertEqual(self.step(height=29)["seconds"], elapsed)
+        for _ in range(7):
+            self.assertIsNone(self.step(height=29)["target"])
+        for _ in range(7):
+            trace = self.step(height=29)
+        self.assertEqual(trace["state"], "candidate_ready")
+        self.assertGreaterEqual(trace["seconds"], 3)
+
+    def testSmallScoreChangesDoNotSwapAxes(self):
+        for _ in range(12):
+            trace = self.step(height=42, depth=45)
+        self.assertEqual(trace["axis"], "y")
+        for _ in range(9):
+            trace = self.step(height=42, depth=50)
+        self.assertGreater(trace["scores"]["z"], trace["scores"]["y"])
+        self.assertEqual(trace["axis"], "y")
+        for _ in range(6):
+            trace = self.step(height=42, depth=70)
+        self.assertEqual(trace["axis"], "z")
+        self.assertLess(trace["seconds"], .5)
+
+    def testSustainedDipAndLossResetTheTimer(self):
+        for _ in range(23):
+            self.step(height=28)
+        for _ in range(10):
+            trace = self.step(height=24)
+            self.assertIsNone(trace["target"])
+        self.assertEqual(trace["state"], "hold")
+        for _ in range(15):
+            self.step(height=28)
+        for _ in range(3):
+            trace = self.step(height=24)
+        self.assertEqual(trace["reason"], "near_threshold")
+        self.assertEqual(self.step(lost=True)["state"], "hold")
+        self.assertEqual(self.step(height=28)["seconds"], 0)
+
+    def testOffCenterOriginDoesNotMoveWithDistance(self):
+        self.monitor.pause()
+        self.scan += 1
+        for _ in range(10):
+            self.step(scanning=True, cameraY=-80)
+        for _ in range(12):
+            trace = self.step(cameraY=-80, depth=130)
+        self.assertAlmostEqual(trace["imageEyes"][1], trace["imageOrigin"][1])
+        self.assertAlmostEqual(trace["error"][1], 0)
+        self.assertEqual(trace["axis"], "z")
+
     def testOriginStaysFixedThroughAMove(self):
         for _ in range(50):
             trace = self.step(height=65)
@@ -242,6 +298,7 @@ class CameraSimulationTests(unittest.TestCase):
             self.step(scanning=True, stereo=True, height=50)
         trace = self.step(stereo=True, height=50)
         self.assertEqual(trace["basis"], "stereo")
+        self.assertEqual(trace["imageEyes"], trace["imageOrigin"])
         self.assertEqual(trace["imageOrigin"], [.5, .5 - 50 / 360])
         self.assertEqual(trace["state"], "hold")
         self.assertEqual(self.step()["reason"], "person_not_tracked")

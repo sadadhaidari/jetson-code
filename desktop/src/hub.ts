@@ -44,6 +44,7 @@ let image: HTMLImageElement | undefined;
 const message = document.querySelector<HTMLElement>("#preview-message")!;
 const announcement = document.querySelector<HTMLElement>("#preview-announcement")!;
 const preview = document.querySelector<HTMLButtonElement>("#preview-toggle")!;
+const setOrigin = document.querySelector<HTMLButtonElement>("#setOrigin")!;
 const reference = document.querySelector<HTMLButtonElement>("#reference")!;
 const posture = document.querySelector<HTMLElement>("#posture-state")!;
 const progress = document.querySelector<HTMLProgressElement>("#reference-progress")!;
@@ -185,6 +186,9 @@ function renderMeasurements(snapshot: Snapshot) {
   scoreNote.title = "Over the limit for five seconds triggers a reminder. At 0.60× the check resets.";
 }
 
+let nextReading = 0;
+let readingState = "";
+
 function render(snapshot: Snapshot, decoded?: HTMLImageElement) {
   const wasLive = current.state === "live";
   current = snapshot;
@@ -197,14 +201,25 @@ function render(snapshot: Snapshot, decoded?: HTMLImageElement) {
     image = decoded;
     lastFrame = snapshot.frameId ?? 0;
   } else if (!active) image = undefined;
-  if (decoded || !active || (wasLive && paused)) {
-    const simulation = snapshot.decision?.simulation;
-    const analysis = document.querySelector(".home")?.getAttribute("data-page") === "flow";
-    const origin = analysis && state === "live" && !calibrating && simulation?.frame === snapshot.tracking?.frame
-      ? simulation?.imageOrigin : undefined;
-    drawOverlay(state === "live" ? snapshot.anchors : null, image, origin);
-    updateMonitor(snapshot);
+  const decision = snapshot.decision?.simulation;
+  const progressValue = calibrating ? (snapshot.progress ?? 0) / 100
+    : decision?.state === "qualifying" && (decision.seconds ?? 0) >= .45 ? Math.min(1, decision.seconds! / 3) : 0;
+  document.querySelector<HTMLElement>("#motionProgress i")!.style.transform = "scaleX(" + progressValue + ")";
+  // Keep the camera and drawing live. Refresh the numbers together twice a second.
+  const key = [state, calibrating, snapshot.hasReference, snapshot.notice, snapshot.posture === "unavailable",
+    !!decision?.desired, decision?.state === "candidate_ready", !!snapshot.tracking?.distance?.eyePixels, snapshot.tracking?.paired].join();
+  const refresh = key !== readingState || performance.now() >= nextReading;
+  if (refresh) {
+    readingState = key;
+    nextReading = performance.now() + 500;
   }
+  if (decoded || !active || (wasLive && paused)) {
+    const analysis = document.querySelector(".home")?.getAttribute("data-page") === "flow";
+    const origin = analysis && state === "live" && !calibrating && decision?.frame === snapshot.tracking?.frame
+      ? decision?.imageOrigin : undefined;
+    drawOverlay(state === "live" ? snapshot.anchors : null, image, origin, decision?.imageEyes);
+  }
+  if (decoded || refresh) updateMonitor(snapshot, refresh);
   feed.hidden = !image;
   message.hidden = !feed.hidden;
   const previewLabels = {
@@ -240,13 +255,17 @@ function render(snapshot: Snapshot, decoded?: HTMLImageElement) {
   preview.setAttribute("aria-disabled", String(busy));
   const canSet = state === "live" && snapshot.ready && !calibrating;
   reference.setAttribute("aria-disabled", String(busy || !canSet));
+  setOrigin.disabled = busy || (!canSet && !calibrating);
+  label(setOrigin.querySelector("span")!, calibrating ? "Cancel" : snapshot.hasReference ? "Reset Origin" : "Set Origin");
   toggleTracking.hidden = !(active || state === "waiting");
   toggleTracking.setAttribute("aria-disabled", String(busy));
-  renderMeasurements(snapshot);
+  if (refresh) renderMeasurements(snapshot);
   showReading(snapshot);
   updateGuide(snapshot);
-  showTracking(snapshot, hasDepth);
-  showFlow(snapshot);
+  if (refresh) {
+    showTracking(snapshot, hasDepth);
+    showFlow(snapshot);
+  }
   document.querySelector<HTMLButtonElement>("#skip")!.disabled = busy;
 }
 
@@ -349,6 +368,10 @@ export function setHubVisibility(value: boolean) {
 preview.addEventListener("click", () => {
   if (!busy) void changePreview(current.state === "off" || current.state === "failed");
 });
+setOrigin.onclick = () => {
+  if (current.capturing) void send("cancel", setOrigin);
+  else void send("reference", setOrigin);
+};
 reference.addEventListener("click", () => {
   void send("reference", reference);
 });

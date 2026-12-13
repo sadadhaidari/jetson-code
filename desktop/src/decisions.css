@@ -7,18 +7,15 @@
 }
 #inspector { min-width:0; container-type:inline-size; }
 #detailChoice { display:none; width:100%; }
-#result { border-top:1px solid var(--line); }
 #response { display:flex; align-items:center; gap:.5rem; flex-wrap:wrap; padding:.55rem 0; }
-#response span { color:var(--sub); margin-left:auto; font-size:.82rem; }
-#response svg { color:var(--sub); }
 #response strong { font-size:.89rem; }
 #flowTip { max-height:calc(100vh - 1rem); }
 
 .explain { padding:.45rem 0; display:flex; align-items:baseline; flex-wrap:wrap; gap:.35rem .8rem; font-size:.88rem; margin-top:.4rem; }
 .explain b { color:var(--sub); }
 .explain span { flex:1; min-width:min(100%,15rem); }
-#ruleTabs { display:flex; gap:.2rem 1rem; justify-content:space-between; border-bottom:1px solid var(--line); flex-wrap:wrap; }
-#ruleTabs button { border:0; border-radius:0; background:none; color:var(--sub); padding:.38rem 0 .7rem; font-weight:600; font-size:.9rem; }
+#ruleTabs { display:flex; gap:.2rem .6rem; justify-content:space-between; border-bottom:1px solid var(--line); flex-wrap:wrap; }
+#ruleTabs button { border:0; border-radius:0; background:none; color:var(--sub); padding:.38rem 0 .7rem; font-weight:600; font-size:.85rem; }
 #ruleTabs button:hover { color:var(--ink); }
 #ruleTabs button[aria-selected=true] { color:var(--blue); box-shadow:inset 0 -2px var(--blue); }
 #inspector .panel { padding-top:.45rem; }
@@ -29,7 +26,6 @@
 .flowHead { flex-wrap:wrap; }
 #flowSource,#flowChoice { margin-right:auto; }
 #flowChoice { width:auto; font-size:inherit; }
-#simulationBasis { font-size:.8rem; color:var(--sub); }
 #runPath,#follow,#scoreSetup { color:var(--blue); }
 #flowMap {
   position:relative; display:grid; grid-template-columns:1fr 1fr;
@@ -90,7 +86,6 @@
   #ruleTabs button { padding:.55rem 0; font-size:.85rem; }
 }
 @media(max-width:36rem) {
-  #flowFrame { display:none; }
   .flowView .panel table,.flowView .panel thead th,#scoreRows td span { font-size:.78rem; }
   .flowView .panel td { padding-left:4px; }
   .flowView .panel :is(td,th) { height:2.5rem; }
@@ -112,7 +107,7 @@
 }
 .step.active span { color:inherit; }
 
-@container (max-width:27rem) {
+@container (max-width:26.95rem) {
   #ruleTabs { display:none; }
   #detailChoice { display:block; }
   .flowView table { table-layout:auto; }

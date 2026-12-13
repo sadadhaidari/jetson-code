@@ -1,13 +1,13 @@
 import { invoke } from "@tauri-apps/api/core";
 import {
-  createIcons, Activity, Camera, ChartNoAxesColumn, ChevronDown, Coffee, Ellipsis,
+  createIcons, Activity, Camera, ChartNoAxesColumn, ChevronDown, Coffee, Crosshair, Ellipsis,
   History, Maximize2, Minimize2, Monitor, Pause, Play, ScanFace, Settings2, Square, Terminal,
 } from "lucide";
 import { trendPoints } from "./trend";
 import type { Snapshot } from "./hub";
 
 createIcons({ icons: {
-  Activity, Camera, ChartNoAxesColumn, ChevronDown, Coffee, Ellipsis,
+  Activity, Camera, ChartNoAxesColumn, ChevronDown, Coffee, Crosshair, Ellipsis,
   History, Maximize2, Minimize2, Monitor, Pause, Play, ScanFace, Settings2, Square, Terminal,
 } });
 
@@ -94,7 +94,9 @@ detailChoice.onchange = () => selectDetail(detailChoice.value);
 
 function selectDetail(id: string) {
   detailChoice.value = id;
-  byId("result").hidden = id !== "flow" && id !== "motionRules";
+  const monitor = byId("result");
+  byId(id === "monitorPanel" ? "monitorPanel" : "drawingSlot").append(monitor);
+  monitor.hidden = !["monitorPanel", "flow", "motionRules"].includes(id);
   if (id !== "flow" && !byId("follow").hidden) byId("follow").click();
   for (const tab of tabs) {
     const panel = byId(tab.getAttribute("aria-controls")!);
@@ -156,14 +158,13 @@ function go(view: string, kind = "all", rows?: Interval[]) {
   byId("result").hidden = view !== "flow";
   if (view === "flow") {
     if (!byId("follow").hidden) byId("follow").click();
-    selectDetail("flow");
+    selectDetail("monitorPanel");
   }
   byId("readout").hidden = view === "overview";
   byId(view === "overview" ? "currentState" : "readout").prepend(document.querySelector(".condition")!);
   setExpanded(false);
   document.querySelector<HTMLElement>(".transport")!.hidden = !preview;
   byId("devices").hidden = !preview;
-  byId(view === "tracking" ? "distanceSetup" : "response").before(byId("distance"));
   for (const id of ["history", "calibration", "settings", "tracking"])
     byId(id).hidden = id !== view;
   byId("currentState").hidden = !compact;

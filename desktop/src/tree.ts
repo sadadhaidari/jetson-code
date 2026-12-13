@@ -82,7 +82,6 @@ export function tracePath(stage: number, outcome: string) {
     line.classList.toggle("taken",taken);
     if (taken) get("routes").append(line);
   }
-  pulse();
 }
 
 export function showTip() {

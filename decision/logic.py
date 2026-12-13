@@ -45,6 +45,7 @@ class DecisionLogic:
     def resetCandidate(self):
         """clear qualification, chosen direction and target; return none."""
         self.qualification_started = None
+        self.qualification_paused_at = None
         self.direction = None
         self.candidate = None
 
@@ -57,6 +58,7 @@ class DecisionLogic:
                 "completed_at": self.completed_at,
                 "reminders": self.reminders,
                 "qualification_started": self.qualification_started,
+                "qualification_paused_at": self.qualification_paused_at,
                 "direction": self.direction,
                 "candidate": self.candidate,
                 "posture_flags": self.posture_flags,
@@ -72,6 +74,7 @@ class DecisionLogic:
         self.reminders = state["reminders"]
         self.posture_flags = state.get("posture_flags", {})
         self.qualification_started = state["qualification_started"]
+        self.qualification_paused_at = state.get("qualification_paused_at")
         self.direction = state["direction"]
         self.candidate = state["candidate"]
         if self.previous:
@@ -172,6 +175,27 @@ class DecisionLogic:
         if not permitted:
             return [], "within_band_or_axis_not_permitted"
         return permitted, None
+
+    def pauseNearThreshold(self, calculation, timestamp, grace):
+        """Brief noise can pause a pending check. Never extend an approved move."""
+        if not grace or not self.direction or self.candidate is not None:
+            return False
+        axis, positive = self.direction
+        if axis not in self.calibration["enabled_axes"]:
+            return False
+        if axis == "z" and (calculation["posture"] in ("forward_offset", "backward_offset")
+                            or self.posture_flags.get("head_forward_mm") == "outside_reference"):
+            return False
+        error = calculation["error_xyz_mm"]["xyz".index(axis)]
+        score = calculation["axis_scores"][axis]
+        if (error > 0) != positive or not .75 <= score <= 1:
+            return False
+        if self.qualification_paused_at is None:
+            self.qualification_paused_at = timestamp
+        if timestamp - self.qualification_paused_at > grace:
+            return False
+        calculation["qualification_elapsed_s"] = self.qualification_paused_at - self.qualification_started
+        return True
 
     def qualificationStatus(self, axis, calculation, timestamp):
         """update qualification; return a waiting (state, reason), or none when ready."""
@@ -322,8 +346,18 @@ class DecisionLogic:
             return result("hold", reason)
         calculation["axis_scores"] = scores
         permitted, reason = self.postureAxes(calculation, scores)
+        grace = self.calibration.get("qualification_grace_s", 0) if observation["source_kind"] == "software" else 0
         if reason:
+            if reason == "within_band_or_axis_not_permitted" and self.pauseNearThreshold(calculation, timestamp, grace):
+                return result("qualifying", "near_threshold")
             return result("hold", reason)
+        if self.qualification_paused_at is not None:
+            pause = timestamp - self.qualification_paused_at
+            if pause > grace:
+                self.resetCandidate()
+            else:
+                self.qualification_started += pause
+                self.qualification_paused_at = None
         # a saturated axis must not win priority again and command the same limit.
         axes_with_room = []
         for axis in permitted:
@@ -338,9 +372,11 @@ class DecisionLogic:
         ):
             self.resetCandidate()
         axis = chooseAxis(scores, permitted)
-        if self.candidate is not None and self.direction[0] in permitted:
-            # a higher score on another axis does not replace a valid fixed target.
-            axis = self.direction[0]
+        if self.direction and self.direction[0] in permitted:
+            # Keep a fixed target. During a webcam check, ignore near ties.
+            current = self.direction[0]
+            if self.candidate is not None or (grace and scores[axis] - scores[current] < .25):
+                axis = current
         index = "xyz".index(axis)
         waiting = self.qualificationStatus(axis, calculation, timestamp)
         if waiting:

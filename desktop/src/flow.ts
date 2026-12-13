@@ -8,6 +8,7 @@ export interface Decision {
   simulation?: Decision | null;
   home?: number[];
   imageOrigin?: number[];
+  imageEyes?: number[];
   basis?: "image" | "stereo";
   frame: number;
   state: "hold" | "qualifying" | "cooldown" | "candidate_ready";
@@ -224,15 +225,14 @@ export function showFlow(s: Snapshot) {
   }
   get("flowSource").hidden = !!d;
   label(get("flowSource"), input);
-  label(get("flowFrame"), live ? "Frame " + live.frame : "");
   showRules(d);
   showLight(d ?? live ?? null, s);
-  const basis = d?.basis === "stereo" ? "OAK-D" : "Image Estimate";
-  label(get("simulationBasis"), d ? basis + " / Motors Off" : "Motors Off");
+  const basis = d?.basis === "stereo" ? "Stereo" : "Webcam";
   if (!d) {
     const reason = s.state === "paused" ? "Paused" : s.state !== "live" ? "Waiting for Camera"
       : s.capturing ? "Scanning" : !s.hasReference ? "Calibration Required" : "Check Reference";
-    screen("Screen Held", reason);
+    const retry = s.notice || (s.hasReference && live) ? "Try Scanning Again" : "";
+    screen(s.capturing ? "Hold Still" : s.state === "paused" ? "Paused" : retry, s.notice || reason);
     return showPosture(s, pose);
   }
   const count = Object.keys(s.tracking?.points ?? {}).length;
@@ -268,7 +268,7 @@ export function showFlow(s: Snapshot) {
   const path = axis && d.screen && goal ? Math.round(d.screen[i]) + " → " + Math.round(goal[i]) + " mm" : "—";
   const time = Math.min(3,d.seconds ?? 0);
   const progress = cooldown ? 1 - d.cooldown / 5 : time / 3;
-  const timer = cooldown ? d.cooldown.toFixed(1) + " s left" : (Math.floor(time*10)/10).toFixed(1) + " / 3.0 s";
+  const timer = d.reason === "near_threshold" ? "Paused" : cooldown ? d.cooldown.toFixed(1) + " s left" : (Math.floor(time*10)/10).toFixed(1) + " / 3.0 s";
   const why = reasons[d.reason] ?? d.reason.replaceAll("_"," ");
   const blocked = d.reason === "head_side_offset" ? "Side Lean" : d.reason === "travel_limit_reached" ? "Travel Limit" :
     d.reason === "within_band_or_axis_not_permitted" ? "No Eligible Axis" : stage === 0 ? "Check Input" : "Setup Required";
@@ -276,8 +276,16 @@ export function showFlow(s: Snapshot) {
   const holdReason = stage === 0 && s.posture === "unavailable" ? "Tracking Lost"
     : stage === 0 && count === 5 ? d.basis === "image" ? "Face the Camera" : "Depth Missing"
     : blocked === "No Eligible Axis" ? depthBlocked ? "Depth Blocked" : "In Range" : blocked;
-  screen(held ? "Screen Held" : ready ? "Moving" : cooldown ? "Cooldown" : "Checking " + name,
-    held ? holdReason : ready ? move + " (" + path + ")" : timer);
+  const settled = (d.screen ?? []).map((v, j) => Math.round(v - (d.home?.[j] ?? 0)));
+  const travel = [1, 2].filter(j => settled[j]).map(j =>
+    Math.abs(settled[j]) + " mm " + directions[j === 1 ? "y" : "z"][Number(settled[j] > 0)]);
+  const resting = travel.length ? travel.join(", ") : "At Origin";
+  const checking = !held && time >= .45;
+  const action = ready ? "Moving " + move : cooldown ? resting : checking ? "Checking " + name : resting;
+  const noteText = d.reason === "near_threshold" ? "Near the cutoff. The timer has paused."
+    : held && depthBlocked && d.reason === "within_band_or_axis_not_permitted" ? "A lean keeps the screen at its current depth."
+    : held ? why : ready ? path : timer;
+  screen(s.notice && held ? "Previous Origin Kept" : action, s.notice || noteText);
   if (postureOnly) return showPosture(s, pose);
   detail("sense",count + " of 5 Points");
   detail("verify",basis);
@@ -306,7 +314,7 @@ export function showFlow(s: Snapshot) {
     explanation = "Lean is " + Math.abs(forward).toFixed(1) + " mm. Beyond " + d.leanLimit + " mm, depth stays fixed. No other axis qualifies.";
   }
   if (d.error) tips.position += " Side error is " + Math.round(d.error[0]) + " mm.";
-  tips[outcome] = explanation;
+  tips[outcome] = d.reason === "near_threshold" ? "The timer pauses for up to 0.45 seconds near the cutoff. Only time above it counts." : explanation;
   if (axis) tips.axis += " " + name + " scored " + score + ".";
   note(held ? "Hold" : ready ? "Move" : "Wait",held ? holdReason : ready ? target : cooldown ? "Cooldown" : "Checking " + name);
   for (const id in tips) get(id).dataset.tip = tips[id];

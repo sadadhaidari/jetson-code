@@ -38,6 +38,11 @@ def cameraPose(report, shape, stereo):
     return pose
 
 
+def imageMidpoint(report):
+    left, right = report["points"]["leftEye"], report["points"]["rightEye"]
+    return [(left[k] + right[k]) / 2 for k in ("x", "y")]
+
+
 def span(pose, part):
     a, b = pose["left_" + part], pose["right_" + part]
     return hypot(a[0] - b[0], a[1] - b[1])
@@ -53,10 +58,13 @@ def estimatePose(pose, reference, distance):
         return None
     headScale = 63 / eyes
     bodyScale = 63 / refEyes * span(reference, "shoulder") / shoulders
+    # Measure image movement from the saved eye midpoint. A change in eye
+    # spacing alone should not create a height or sideways correction.
+    x0, y0 = midpoint(reference["left_eye"], reference["right_eye"])
     result = {}
     for name, (x, y) in pose.items():
         scale = bodyScale if "shoulder" in name else headScale
-        result[name] = [x * scale, y * scale, distance * scale * refEyes / 63]
+        result[name] = [(x - x0) * scale, (y - y0) * scale, distance * scale * refEyes / 63]
     return result
 
 
@@ -139,6 +147,8 @@ class MonitorSimulation:
         if not reference:
             return
         logic = DecisionLogic(CALIBRATION, DEVICE)
+        if not self.stereo:
+            logic.calibration["qualification_grace_s"] = .45
         self.home = [0, 300, 60]
         self.origin = midpoint(reference["left_eye"], reference["right_eye"])
         logic.device["screen_xyz_mm"] = self.home
@@ -173,8 +183,7 @@ class MonitorSimulation:
                     self.distances.append(report["distance"]["imageMm"])
             if depth:
                 self.depths.append(depth)
-                left, right = report["points"]["leftEye"], report["points"]["rightEye"]
-                self.depthOrigins.append([(left[k] + right[k]) / 2 for k in ("x", "y")])
+                self.depthOrigins.append(imageMidpoint(report))
             return None
         if not status["hasReference"]:
             return None
@@ -186,14 +195,21 @@ class MonitorSimulation:
         captured = now - report["ageMs"] / 1000
         packet = makeExamplePacket(report["frame"], captured)
         pose = None if status["posture"] == "unavailable" else cameraPose(report, shape, self.stereo)
-        if pose and not self.stereo:
-            pose = estimatePose(pose, self.reference, self.distance)
         previous = self.screen.logic.previous
         if previous and (captured - previous[3] > .5 or captured <= previous[3] or report["frame"] <= previous[2]):
             self.pause()
+        imageEyes = None
         if pose:
             self.recent.append(pose)
-            points = self.deskPose(medianPose(self.recent))
+            pose = medianPose(self.recent)
+            if self.stereo:
+                imageEyes = imageMidpoint(report)
+            else:
+                x, y = midpoint(pose["left_eye"], pose["right_eye"])
+                imageEyes = [.5 + x / shape[1], .5 + y / shape[0]]
+                pose = estimatePose(pose, self.reference, self.distance)
+        if pose:
+            points = self.deskPose(pose)
             packet["landmarks"] = {name: {"xyz_mm": xyz, "valid": True,
                                          "visibility": report["points"][cameraLabel(name)]["confidence"]}
                                    for name, xyz in points.items()}
@@ -201,5 +217,6 @@ class MonitorSimulation:
             self.recent.clear()
             packet.update(status="lost", landmarks={})
         trace = decisionTrace(self.screen.logic, packet, now, status["posture"])
-        trace.update(home=self.home, imageOrigin=self.imageOrigin, basis="stereo" if self.stereo else "image")
+        trace.update(home=self.home, imageOrigin=self.imageOrigin, imageEyes=imageEyes if pose else None,
+                     basis="stereo" if self.stereo else "image")
         return self.screen.advance(trace, captured)

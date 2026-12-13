@@ -1,16 +1,14 @@
 # EAMA Desktop
 
-EAMA opens a small camera window. Choose **Analysis** to see the decision tree beside the same feed. **Camera** returns to the small window.
+Open **Analysis** and choose **Set Origin**. Sit still for eight seconds. The cross marks your starting eye position. The front and side views show where the virtual screen moves. **Measurements** shows your eye movement minus screen travel in millimeters.
 
-After calibration, **Analysis → Monitor** shows the Jetson’s decision on a virtual desk. The screen moves one axis at a time after three seconds in the same direction. A side lean blocks both axes. A forward or backward lean blocks depth. The webcam estimates motion from eye and shoulder spacing. The simulation uses stereo when the scan has enough valid depth readings.
-
-The camera cross marks your eye position during the scan. Each sketch marks the starting screen position. **Gap** is the change in eye position minus the distance the screen has moved. Positive values mean up or toward you.
+A move needs three seconds in one direction. If a webcam reading falls just below the cutoff, the timer can pause for up to 0.45 seconds. Losing the person or reversing direction resets the timer. A side lean blocks movement. A forward or backward lean blocks depth.
 
 The image estimate assumes 63 mm between eyes. To scale the distance readout, face the camera and enter your measured distance in **More Options → Tracking Data**. The difference is the image estimate minus the OAK-D reading.
 
-Choose **Calibration → Guided Setup**. Hold still for eight seconds. Pause keeps the reference. Stopping the camera or hiding the window ends the session. If tracking drops, return to the frame.
+**Calibration → Guided Setup** walks through the same scan. Pause keeps the reference. Stopping the camera or hiding the window ends the session. If tracking drops, return to the frame.
 
-**Scores** shows which checks passed. Depth checks need valid OAK-D readings. **History** lists posture changes. Open **Current Session** for charts. The strip at the top shows the simulated lightbar. White is the default. Peach indicates a reminder. Blue indicates a proposed move. The app sends no motor or light commands.
+**Scores** shows which checks passed. The webcam estimates distance from eye spacing. Stereo posture checks need valid OAK-D readings. **History** lists posture changes. Open **Current Session** for charts. The strip at the top shows the simulated lightbar. White is the default. Peach indicates a reminder. Blue indicates a proposed move. The app sends no motor or light commands.
 
 ## Windows
 

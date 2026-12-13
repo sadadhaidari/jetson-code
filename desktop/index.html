@@ -57,11 +57,9 @@
             </div>
             <button class="link" id="reviewPosture">Scores</button>
           </div>
+          <div id="drawingSlot"></div>
           <section id="result" hidden>
-            <div class="row monitorHeading">
-              <h2>Monitor Simulation</h2>
-              <span id="simulationBasis">Motors Off</span>
-            </div>
+            <div class="drawing">
             <svg id="monitorView" viewBox="0 0 520 142" role="img" aria-label="Front and side views of the simulated screen position">
               <g class="guides">
                 <path d="M4 124H250 M270 124H516 M260 10V134"/>
@@ -102,33 +100,39 @@
                 <circle class="currentCenter" id="frontCenter" cx="126" cy="61" r="2.5"/>
                 <circle class="currentCenter" id="sideCenter" cx="366" cy="61" r="2.5"/>
               </g>
-              <g class="viewNames"><text x="126" y="139">Front (Y)</text><text x="394" y="139">Side (Z)</text></g>
+              <g class="viewNames"><text x="126" y="139">Front</text><text x="394" y="139">Side</text></g>
             </svg>
-            <table id="screenMath" aria-label="Movement from calibration in millimeters" hidden>
+            </div>
+            <div id="motionProgress" aria-hidden="true"><i></i></div>
+            <div id="response">
+              <strong id="motionLabel" tabindex="0" data-tip="The drawing previews the decision. The motors stay off."></strong>
+              <button id="setOrigin" class="link" data-tip="Scan for eight seconds to update your posture reference and the screen origin."><i data-lucide="crosshair"></i><span>Set Origin</span></button>
+            </div>
+            <details id="measurementsPanel">
+              <summary>Measurements<i data-lucide="chevron-down"></i></summary>
+              <table id="screenMath" aria-label="Movement from calibration in millimeters" hidden>
               <thead><tr><th scope="col" tabindex="0" data-tip="The cross marks the origin. Each row subtracts screen travel from eye movement since calibration. Positive values mean up or toward you. Values are rounded after subtraction.">Axis (mm)</th><th scope="col">Eye Shift</th><th>−</th><th scope="col">Screen Shift</th><th>≈</th><th scope="col">Gap</th></tr></thead>
               <tbody>
                 <tr id="heightMath"><th scope="row">Height (Y)</th><td></td><td>−</td><td></td><td>≈</td><td></td></tr>
                 <tr id="depthMath"><th scope="row">Depth (Z)</th><td></td><td>−</td><td></td><td>≈</td><td></td></tr>
               </tbody>
             </table>
-            <div id="distance" aria-label="Camera to eye distance">
-              <div><span id="imageBasis">Image Estimate</span><b id="imageDepth">—</b></div>
-              <div><span>OAK-D</span><b id="stereoDepth">—</b></div>
-              <div title="Image estimate minus OAK-D distance"><span>Difference</span><b id="depthGap">—</b></div>
-            </div>
-            <div id="response"><i data-lucide="monitor"></i><strong id="motionLabel"></strong><span id="motionDetail"></span></div>
+              <p id="motionDetail"></p>
+            </details>
             <div class="explain" hidden><b id="explainTitle">Why</b><span id="why"></span><button class="link" id="follow" hidden>Follow Live</button></div>
           </section>
         </div>
         <div id="inspector" hidden>
           <select id="detailChoice" aria-label="Analysis View"></select>
           <div id="ruleTabs" role="tablist" aria-label="Decision Details">
-            <button id="tab-flow" role="tab" aria-controls="flow" aria-selected="true" tabindex="0">Decision Tree</button>
+            <button id="tab-monitorPanel" role="tab" aria-controls="monitorPanel" aria-selected="true" tabindex="0">Monitor</button>
+            <button id="tab-flow" role="tab" aria-controls="flow" aria-selected="false" tabindex="-1">Decision Tree</button>
             <button id="tab-postureScores" role="tab" aria-controls="postureScores" aria-selected="false" tabindex="-1">Scores</button>
             <button id="tab-placement" role="tab" aria-controls="placement" aria-selected="false" tabindex="-1">Placement</button>
-            <button id="tab-motionRules" role="tab" aria-controls="motionRules" aria-selected="false" tabindex="-1">Movement</button>
+            <button id="tab-motionRules" role="tab" aria-controls="motionRules" aria-selected="false" tabindex="-1">Rules</button>
             <button id="tab-logPanel" role="tab" aria-controls="logPanel" aria-selected="false" tabindex="-1">Log</button>
           </div>
+          <section id="monitorPanel" role="tabpanel" aria-labelledby="tab-monitorPanel" hidden></section>
           <section id="postureScores" class="panel" role="tabpanel" aria-labelledby="tab-postureScores" tabindex="0" hidden>
             <section id="webcamReadings">
               <h2 id="readingBasis">Camera Measurements</h2>
@@ -150,7 +154,7 @@
             <div class="row"><p id="scoreNote"></p><button class="link" id="scoreSetup" data-go="calibration" hidden>Calibrate</button></div>
           </section>
             <section id="flow" class="panel" role="tabpanel" aria-labelledby="tab-flow" tabindex="0" aria-label="Decision Tree" hidden>
-            <div class="row flowHead"><h2>Decision Tree</h2><span id="flowSource"></span><select id="flowChoice" aria-label="Decision Tree" hidden><option>Monitor</option><option>Posture</option></select><span id="flowFrame"></span>
+            <div class="row flowHead"><h2>Decision Tree</h2><span id="flowSource"></span><select id="flowChoice" aria-label="Decision Tree" hidden><option>Monitor</option><option>Posture</option></select>
               <button class="link" id="runPath" data-tip="Highlight the current route from input to output.">Trace Path</button>
             </div>
             <div id="flowMap">
@@ -199,6 +203,11 @@
           <div class="row"><span>RGB and Depth Gap</span><b id="pairGap">—</b></div>
           <div class="row"><span>Movement Window</span><b id="windowCount">—</b></div>
           <div class="row"><span>Movement Estimate</span><b id="movement">—</b></div>
+            <div id="distance" aria-label="Camera to eye distance">
+              <div><span id="imageBasis">Webcam</span><b id="imageDepth">—</b></div>
+              <div><span>OAK-D</span><b id="stereoDepth">—</b></div>
+              <div title="Image estimate minus OAK-D distance"><span>Difference</span><b id="depthGap">—</b></div>
+            </div>
           <form id="distanceSetup">
             <label for="knownDistance">Camera to Eyes (cm)</label>
             <input id="knownDistance" type="number" min="10" max="500" step="0.1" required />
