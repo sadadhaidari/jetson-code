@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { armPath, compareDepth, monitorMath, monitorShift } from "../src/monitor.ts";
+import { devicePosition, recordMove, fadeTime, armPath, compareDepth, monitorMath, monitorShift } from "../src/monitor.ts";
 
 const sample = {
   state: "live",
@@ -62,4 +62,34 @@ test("both monitor arm links stay the same length across the range", () => {
     assert.ok(Math.abs(Math.hypot(ex-baseX,ey-baseY)-84)<1e-6);
     assert.ok(Math.abs(Math.hypot(ex-endX,ey-endY)-84)<1e-6);
   }
+});
+
+
+test("The calibration outline stays separate from fading positions", () => {
+  const home = [0, 300, 60];
+  const raised = [0, 370, 60];
+  const closer = [0, 370, 120];
+  let trail = recordMove([], home, [...home], 0);
+  assert.deepEqual(trail, []);
+  trail = recordMove(trail, home, raised, 1);
+  trail = recordMove(trail, home, closer, 2);
+  assert.deepEqual(trail.map(g => g.position), [raised, closer]);
+  trail = recordMove(trail, home, [...raised], 3);
+  assert.deepEqual(trail.map(g => g.position), [closer, raised]);
+  trail = recordMove(trail, home, closer, fadeTime + 5);
+  assert.deepEqual(trail.map(g => g.position), [closer]);
+});
+
+test("Only an approved move can replace the settled screen position", () => {
+  const home = [0, 300, 60];
+  const simulation = { frame: 1, home, screen: home, target: [0, 380, 60],
+    movingScreen: [0, 320, 60], state: "qualifying" };
+  const snapshot = { state: "live", tracking: { frame: 1 }, decision: { simulation } };
+  assert.deepEqual(devicePosition(snapshot).position, home);
+  simulation.state = "candidate_ready";
+  assert.deepEqual(devicePosition(snapshot).position, simulation.movingScreen);
+  assert.equal(devicePosition({ ...snapshot, capturing: true }), undefined);
+  assert.equal(devicePosition({ ...snapshot, state: "paused" }), undefined);
+  simulation.frame = 2;
+  assert.equal(devicePosition(snapshot), undefined);
 });

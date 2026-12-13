@@ -8,27 +8,17 @@
   <body class="compact">
     <div id="lamp" role="img" tabindex="0" aria-label="Simulated lightbar"></div>
     <div id="flowTip" role="tooltip" hidden></div>
-    <nav id="navigation" aria-label="Workspace">
-      <button data-view="overview" aria-current="page"><i data-lucide="camera"></i>Compact Camera</button>
-      <button data-view="calibration"><i data-lucide="scan-face"></i>Calibration</button>
-      <button data-view="history"><i data-lucide="history"></i>History</button>
-      <div id="ruleTabs" role="group" aria-label="Analysis">
-        <h2>Analysis</h2>
-        <button id="tab-monitorPanel" aria-controls="monitorPanel"><i data-lucide="monitor"></i>Monitor</button>
-        <button id="tab-postureScores" aria-controls="postureScores"><i data-lucide="chart-no-axes-column"></i>Posture Scores</button>
-        <button id="tab-placement" aria-controls="placement"><i data-lucide="move-3d"></i>Placement</button>
-        <button id="tab-flow" aria-controls="flow"><i data-lucide="workflow"></i>Decision Tree</button>
-        <button id="tab-motionRules" aria-controls="motionRules"><i data-lucide="list-checks"></i>Movement Rules</button>
-        <button id="tab-logPanel" aria-controls="logPanel"><i data-lucide="list-ordered"></i>Decision Log</button>
-      </div>
-      <button data-view="tracking"><i data-lucide="activity"></i>Tracking Data</button>
-      <button data-view="settings"><i data-lucide="settings-2"></i>Settings</button>
-    </nav>
     <header>
-      <button id="paneToggle" aria-label="Navigation" aria-controls="navigation" aria-expanded="true" title="Navigation"><i data-lucide="panel-left"></i></button>
       <h1 tabindex="-1">Camera</h1>
+      <nav id="navigation" aria-label="Workspace">
+        <button id="tab-postureScores" aria-controls="postureScores"><i data-lucide="activity"></i>Posture</button>
+        <button id="tab-monitorPanel" aria-controls="monitorPanel"><i data-lucide="monitor"></i>Monitor</button>
+        <button data-view="history"><i data-lucide="chart-no-axes-column"></i>Statistics</button>
+      </nav>
       <div id="currentState"><div class="condition"><h2 id="posture-state" role="status">Starting</h2><span id="tracking-state"></span></div></div>
-      <button data-view="flow"><i data-lucide="chart-no-axes-column"></i>Analysis</button>
+      <button data-view="flow"><i data-lucide="monitor"></i>Monitor</button>
+      <button id="quickStats" data-go="history" title="Statistics" aria-label="Statistics"><i data-lucide="chart-no-axes-column"></i></button>
+      <button data-view="overview" title="Compact Camera" aria-label="Compact Camera"><i data-lucide="minimize-2"></i></button>
       <details id="tools">
         <summary aria-label="More Options" title="More Options"><i data-lucide="ellipsis"></i></summary>
         <div class="toolList">
@@ -36,8 +26,11 @@
             <button id="breakAction"><i data-lucide="coffee"></i><i data-lucide="play"></i><span id="breakLabel">Take a Break</span></button>
             <span id="breakInfo"></span>
           </div>
-          <button class="shortcut" data-go="calibration"><i data-lucide="scan-face"></i>Calibration</button>
-          <button class="shortcut" data-go="history"><i data-lucide="history"></i>History</button>
+          <button data-view="calibration"><i data-lucide="scan-face"></i>Calibration</button>
+          <button id="tab-placement" aria-controls="placement"><i data-lucide="move-3d"></i>Placement</button>
+          <button id="tab-flow" aria-controls="flow"><i data-lucide="workflow"></i>Decision Tree</button>
+          <button id="tab-motionRules" aria-controls="motionRules"><i data-lucide="list-checks"></i>Movement Rules</button>
+          <button id="tab-logPanel" aria-controls="logPanel"><i data-lucide="list-ordered"></i>Decision Log</button>
           <button data-go="settings"><i data-lucide="settings-2"></i>Settings<span id="profileName">Guest</span></button>
           <button data-go="tracking"><i data-lucide="activity"></i>Tracking Data</button>
           <button id="desktop"><i data-lucide="monitor"></i>Jetson Desktop</button>
@@ -71,14 +64,23 @@
           </div>
           <div id="drawingSlot"></div>
           <section id="result" hidden>
-            <div class="paneTitle" id="armTitle"><i data-lucide="monitor"></i>Arm Simulation
+            <div class="paneTitle" id="armTitle"><i data-lucide="monitor"></i>Simulation
             <div class="segments" id="angle" role="group" aria-label="Monitor view" hidden>
-              <button aria-pressed="true">3D</button><button aria-pressed="false">Front</button><button aria-pressed="false">Side</button>
+              <button aria-pressed="true">Both</button><button aria-pressed="false">Front</button><button aria-pressed="false">Angle</button><button aria-pressed="false">Side</button>
             </div>
             </div>
             <div class="drawing">
               <div id="motionProgress" aria-hidden="true"><i></i></div>
-            <canvas id="armModel" tabindex="0" hidden aria-label="27-inch monitor and articulated arm. Drag or use arrow keys to rotate. Home resets the view."></canvas>
+            <canvas id="armModel" tabindex="0" hidden aria-label="27-inch monitor and articulated arm. Dashed outline for calibration. Violet for previous positions. Drag or use arrow keys to rotate. Home resets the view."></canvas>
+            <canvas id="armTrail" aria-hidden="true"></canvas>
+            <div id="viewNames" aria-hidden="true" hidden><span>Front</span><span>Front Angle</span></div>
+            <div id="travel" hidden aria-label="Screen travel from calibration">
+              <span tabindex="0" data-tip="The dashed outline marks calibration. Violet outlines show recent positions.">Origin</span>
+              <span id="previous" hidden>Previous</span>
+              <span tabindex="0" data-tip="Sideways travel. Positive is right.">X <b id="travelX"></b></span>
+              <span tabindex="0" data-tip="Height change. Positive is up.">Y <b id="travelY"></b></span>
+              <span tabindex="0" data-tip="Depth change. Positive is toward you.">Z <b id="travelZ"></b></span>
+            </div>
             <span id="jointPin" aria-hidden="true" hidden></span>
             <svg id="monitorView" viewBox="0 0 520 142" role="img" aria-label="Front and side views of the simulated screen position">
               <g class="guides">
@@ -265,13 +267,34 @@
         <button id="refresh" class="link" aria-label="Refresh Connection" title="Refresh Connection"><i data-lucide="refresh-cw"></i></button>
       </footer>
       <section id="history" hidden>
-        <details id="sessionStats">
-        <summary>Current Session <span id="sessionTime"></span><i data-lucide="chevron-down"></i></summary>
-        <div class="sectionTitle row">
+        <div class="row filters">
+          <h2>Session Summary</h2>
+          <select id="sessionChoice" aria-label="Session"></select>
+          <button id="compare">Compare</button>
+        </div>
+        <div id="comparison" class="panel" hidden>
+          <select id="otherSession" aria-label="Compare with"></select>
+          <div id="compareTable"></div>
+        </div>
+        <div id="noSession" class="panel empty" hidden>Start the camera to record a session.</div>
+        <div id="sessionStats">
+          <section id="summaryPanel">
+            <div class="ring" id="postureRing" tabindex="0" data-tip="Time aligned divided by tracked time. Tracked time includes checks and posture events.">
+              <strong id="totalTime"></strong><span id="timeUnits">Aligned</span>
+            </div>
+            <div id="totals"></div>
+          </section>
+          <section id="posturePanel">
+            <div class="row"><h2>Posture Timeline</h2><span id="sessionTime"></span></div>
+            <div id="ribbon" role="img" aria-label="Posture over time"></div>
+            <div id="legend"></div>
+          </section>
+          <div id="charts">
+          <div class="sectionTitle row">
+            <h2>Trends</h2>
           <select id="range" aria-label="Chart range" title="Time shown on both charts"><option value="0">Full Session</option><option value="900">15 min</option><option value="300">5 min</option><option value="60">1 min</option></select>
         </div>
         <div class="panel analysis">
-          <div id="totals"></div>
           <div class="plots">
             <section>
               <div class="row">
@@ -282,7 +305,7 @@
                 <input type="range" id="cursor" aria-label="Inspect position over time" min="0" max="0" />
                 <output id="hint" hidden></output>
               </div>
-              <div id="referenceKey">Reference 0%</div>
+              <div id="referenceKey">0% at calibration. Shift as a percentage of shoulder width.</div>
             </section>
             <section>
               <div class="row">
@@ -294,31 +317,20 @@
             </section>
           </div>
         </div>
-        </details>
-        <div class="row filters">
-          <label>Session<select id="sessionChoice"></select></label>
-          <label>Show<select id="filter"></select></label>
-          <button id="compare">Compare</button>
-        </div>
-        <div id="comparison" class="panel" hidden>
-          <select id="otherSession" aria-label="Compare with"></select>
-          <div id="compareTable"></div>
-        </div>
-        <div id="historyBody">
-        <section id="posturePanel">
-          <div class="row"><h2>Time by Posture</h2><button id="clearFilter" class="link">Show All</button></div>
-          <div class="ring" id="postureRing"><strong id="totalTime"></strong><span id="timeUnits"></span></div>
-          <div id="legend"></div>
-          <p id="historyScope"></p>
-        </section>
-          <div class="panel" id="intervals">
+          </div>
+          <details id="intervals">
+          <summary>Interval Log<span id="historyScope"></span><i data-lucide="chevron-down"></i></summary>
+          <div class="row filters">
+            <label>Show<select id="filter"></select></label>
+            <button id="clearFilter" class="link">Show All</button>
+          </div>
           <div class="logHead" hidden>
             <span>Start</span><span>Posture</span>
             <span>End</span>
             <span>Duration</span>
           </div>
           <div id="historyList"></div>
-          </div>
+          </details>
         </div>
       </section>
       <section id="settings" hidden>
@@ -339,7 +351,7 @@
         </div>
         <h2>Appearance</h2>
         <div class="panel">
-          <label>Theme<select id="theme"><option value="light">Light</option><option value="dark" selected>Dark</option></select></label>
+          <label>Theme<select id="theme"><option value="light" selected>Light</option><option value="dark">Dark</option></select></label>
           <label>Text Size<select id="size"><option value="16">Standard</option><option value="19">Large</option></select></label>
         </div>
       </section>

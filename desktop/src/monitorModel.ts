@@ -1,3 +1,5 @@
+import { monitorTrail } from "./monitorTrail";
+import type { Ghost } from "./monitor";
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { armPose, baseZ, lowerLength, panel, shoulderHeight, swivelDepth, upperLength, wristLength, type Point } from "./armGeometry";
@@ -128,19 +130,35 @@ export function buildMonitor(canvas: HTMLCanvasElement) {
   const pin = document.getElementById("jointPin")!;
   let selected = -1;
   let motion: number[] = [];
-  let azimuth = 115, elevation = 13;
+  const traces = monitorTrail(document.getElementById("armTrail") as HTMLCanvasElement);
+  let home: number[] | undefined;
+  let trail: Ghost[] = [];
+  let both = true;
+  let azimuth = 59, elevation = 12;
   let height = 500;
+  let screen = [0, 300, 60];
   function render() {
     const width = canvas.clientWidth, pixels = canvas.clientHeight;
     if (!width || !pixels) return;
+    traces.begin(width, pixels);
+    const split = both ? Math.floor(width / 2) : 0;
+    scene.updateMatrixWorld();
+    renderer.setScissorTest(true);
+    if (both) drawView(0, split, pixels, 0, 0);
+    drawView(split, width - split, pixels, azimuth, elevation);
+    traces.draw(home, trail, screen);
+  }
+
+  function drawView(left: number, width: number, pixels: number, angle: number, tilt: number) {
+    renderer.setViewport(left, 0, width, pixels);
+    renderer.setScissor(left, 0, width, pixels);
     const ratio = width / pixels;
-    const target = new T.Vector3(0, Math.max(370, (height + 176) / 2), -140);
-    camera.position.setFromSphericalCoords(2200, (90-elevation)*Math.PI/180, azimuth*Math.PI/180).add(target);
+    const target = new T.Vector3(0, Math.max(395, (height + 176) / 2), -140);
+    camera.position.setFromSphericalCoords(2200, (90-tilt)*Math.PI/180, angle*Math.PI/180).add(target);
     camera.lookAt(target);
     // Keep the desk still during seated moves. Zoom out only when a part
     // would leave the frame, including when viewing the rear or lifting high.
     camera.updateMatrixWorld();
-    scene.updateMatrixWorld();
     const bounds = new T.Box3();
     const view = new T.Matrix4();
     const part = new T.Box3();
@@ -150,13 +168,24 @@ export function buildMonitor(canvas: HTMLCanvasElement) {
       view.multiplyMatrices(camera.matrixWorldInverse, node.matrixWorld);
       bounds.union(part.copy(node.geometry.boundingBox).applyMatrix4(view));
     });
-    const halfHeight = Math.max(446, -bounds.min.y + 33, bounds.max.y + 33,
+    // Keep the reference and recent outlines in frame as well as the arm.
+    for (const position of [...(home ? [home] : []), ...trail.map(g => g.position)]) {
+      const pose = armPose(position);
+      if (!pose) continue;
+      const [x, y, z] = pose.screen;
+      for (const dx of [-306, 306]) for (const dy of [-177, 177]) {
+        bounds.expandByPoint(new T.Vector3(x + dx, y + dy, z).applyMatrix4(camera.matrixWorldInverse));
+      }
+      bounds.expandByPoint(new T.Vector3(...pose.elbow).applyMatrix4(camera.matrixWorldInverse));
+    }
+    const halfHeight = Math.max(448, -bounds.min.y + 33, bounds.max.y + 33,
       (Math.max(-bounds.min.x, bounds.max.x) + 33) / ratio);
     camera.left = -halfHeight * ratio;
     camera.right = -camera.left;
     camera.top = halfHeight;
     camera.bottom = -halfHeight;
     camera.updateProjectionMatrix();
+    traces.addView(camera, left, width);
     setPaper(width, pixels);
     const dark = document.documentElement.dataset.theme === "dark";
     markers.forEach((material, i) => {
@@ -169,15 +198,18 @@ export function buildMonitor(canvas: HTMLCanvasElement) {
     pin.hidden = selected < 0;
     if (selected >= 0) {
       const point = joints[selected].getWorldPosition(new T.Vector3()).project(camera);
-      pin.style.left = (1 + point.x) * width / 2 + "px";
+      pin.style.left = left + (1 + point.x) * width / 2 + "px";
       pin.style.top = (1 - point.y) * pixels / 2 + "px";
       pin.textContent = "M" + (selected + 1);
     }
   }
 
-  function update(position: number[], color: number[], motor: number, changes: number[]) {
+  function update(position: number[], color: number[], motor: number, changes: number[], origin: number[] | undefined, ghosts: Ghost[]) {
     const pose = armPose(position);
     if (!pose) return;
+    screen = position;
+    home = origin;
+    trail = ghosts;
     height = pose.screen[1];
     const [yaw, lift, bend, tilt, turn] = pose.angles;
     base.rotation.y = yaw;
@@ -192,7 +224,9 @@ export function buildMonitor(canvas: HTMLCanvasElement) {
   }
 
   const controls = document.querySelectorAll<HTMLButtonElement>("#angle button");
-  function rotate(horizontal: number, vertical: number, view = "3D") {
+  function rotate(horizontal: number, vertical: number, view = "Angle") {
+    both = view === "Both";
+    document.getElementById("viewNames")!.hidden = !both;
     azimuth = horizontal;
     elevation = Math.max(0, Math.min(65, vertical));
     for (const button of controls) button.setAttribute("aria-pressed", String(button.textContent === view));
@@ -200,7 +234,7 @@ export function buildMonitor(canvas: HTMLCanvasElement) {
   }
   for (const button of controls) button.onclick = () => {
     const view = button.textContent!;
-    if (view === "3D") rotate(115, 13);
+    if (view === "Both" || view === "Angle") rotate(59, 12, view);
     else rotate(view === "Side" ? 90 : 0, 0, view);
   };
   let drag: {x:number; y:number} | null = null;
@@ -215,10 +249,10 @@ export function buildMonitor(canvas: HTMLCanvasElement) {
     drag = {x:event.clientX, y:event.clientY};
   };
   canvas.onlostpointercapture = () => { drag = null; };
-  canvas.ondblclick = () => rotate(115, 13);
+  canvas.ondblclick = () => rotate(59, 12, "Both");
   canvas.onkeydown = event => {
     const keys: Record<string, number[]> = { ArrowLeft:[-10,0], ArrowRight:[10,0], ArrowUp:[0,5], ArrowDown:[0,-5] };
-    if (event.key === "Home") rotate(115, 13);
+    if (event.key === "Home") rotate(59, 12, "Both");
     else if (keys[event.key]) rotate(azimuth + keys[event.key][0], elevation + keys[event.key][1]);
     else return;
     event.preventDefault();

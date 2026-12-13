@@ -144,7 +144,7 @@ function showMeasurements(s: Snapshot) {
   const { stage } = pose;
   const format = (value: number | null | undefined, unit: string) =>
     value == null ? "—" : Number(value.toFixed(1)) + unit;
-  label(get("readingBasis"), s.hasReference ? "From Reference" : "Live Measurements");
+  label(get("readingBasis"), s.hasReference ? "From Reference" : "Camera Measurements");
   const notice = s.notice || (stage === 2 && !s.ready && !s.capturing ? "Face the camera." : "");
   get("scanNotice").hidden = !notice;
   label(get("scanNotice"), notice);

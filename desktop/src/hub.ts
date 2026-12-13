@@ -147,7 +147,9 @@ function renderMeasurements(snapshot: Snapshot) {
       status.removeAttribute("data-grade");
     }
   }
-  label(scoreSummary, measured ? good + " of " + measured + " Good" : "Not Scored");
+  const missing = rows.length - measured;
+  const summary = good + " of " + measured + " Good" + (missing ? ", " + missing + " Unavailable" : "");
+  label(scoreSummary, measured ? summary : "Not Scored");
   const setup = !snapshot.hasReference && snapshot.state === "live" && snapshot.posture === "uncalibrated" && !snapshot.capturing;
   document.getElementById("scoreSetup")!.hidden = !setup;
   const cause = readings?.cause;
@@ -178,7 +180,7 @@ function renderMeasurements(snapshot: Snapshot) {
   measurements.hidden = !saved || !!snapshot.capturing;
   document.getElementById("guided")!.hidden = !!snapshot.capturing;
   scoreNote.hidden = !measured;
-  label(scoreNote, "1× is the limit.");
+  label(scoreNote, "A score of 1× equals the limit.");
   scoreNote.title = "Over the limit for five seconds triggers a reminder. At 0.60× the check resets.";
 }
 
@@ -210,7 +212,8 @@ function render(snapshot: Snapshot, decoded?: HTMLImageElement) {
     nextReading = performance.now() + 500;
   }
   if (decoded || !active || (wasLive && paused)) {
-    const analysis = document.querySelector(".home")?.getAttribute("data-page") === "flow";
+    const page = document.querySelector<HTMLElement>(".home")?.dataset.page;
+    const analysis = page === "flow" || page === "calibration";
     const origin = analysis && state === "live" && !calibrating && decision?.frame === snapshot.tracking?.frame
       ? decision?.imageOrigin : undefined;
     drawOverlay(state === "live" ? snapshot.anchors : null, image, origin, decision?.imageEyes);

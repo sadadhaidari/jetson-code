@@ -1,6 +1,6 @@
 import { armPose } from "./armGeometry";
 import type { Snapshot } from "./hub";
-import { devicePosition, armPath, compareDepth, monitorMath, monitorShift } from "./monitor";
+import { recordMove, samePoint, type Ghost, devicePosition, armPath, compareDepth, monitorMath, monitorShift } from "./monitor";
 
 const get = (id: string) => document.getElementById(id)!;
 const input = get("knownDistance") as HTMLInputElement;
@@ -15,10 +15,14 @@ let device = [0, 300, 60];
 let light = [255, 247, 232];
 let paint: ReturnType<typeof import("./monitorModel").buildMonitor> | undefined;
 const motors = Array.from(document.querySelectorAll<HTMLButtonElement>("#jointList button"));
+const directions = [["left", "right"], ["down", "up"], ["away", "closer"]];
 const names = ["Base Swivel", "Shoulder Pitch", "Elbow Bend", "Wrist Tilt", "Screen Swivel"];
 let selected = -1;
 let start: number[] | undefined;
 let moving = false;
+let home: number[] | undefined;
+let reference: number[] | undefined;
+let trail: Ghost[] = [];
 
 function degrees(radians: number, signed = false) {
   const value = Math.round(radians * 1800 / Math.PI) / 10;
@@ -31,7 +35,15 @@ function drawArm() {
   if (!pose) return;
   const initial = start && armPose(start);
   const changes = pose.angles.map((a, i) => initial ? a - initial.angles[i] : 0);
-  paint?.(device, light, selected, moving ? changes : []);
+  paint?.(device, light, selected, moving ? changes : [], home, trail);
+  get("travel").hidden = !home || !paint;
+  if (home) {
+    for (const [i, axis] of ["X", "Y", "Z"].entries()) {
+      const delta = Math.round(device[i] - home[i]);
+      const direction = delta === 0 ? "" : " " + directions[i][delta > 0 ? 1 : 0];
+      show("travel" + axis, Math.abs(delta) + " mm" + direction);
+    }
+  }
   if (moving && performance.now() < nextMotorReading) return;
   nextMotorReading = moving ? performance.now() + 200 : 0;
   const heading = !initial ? "Motor Angles" : moving ? "Turning" : "Last Move";
@@ -54,7 +66,7 @@ motors.forEach((button, i) => {
   };
 });
 
-// Load WebGL only when Analysis is opened. Keep the sketches on older machines.
+// Load WebGL when the drawing first appears. Keep the sketches on older machines.
 const visible = new IntersectionObserver(async entries => {
   if (!entries.some(entry => entry.isIntersecting)) return;
   visible.disconnect();
@@ -62,6 +74,7 @@ const visible = new IntersectionObserver(async entries => {
     const { buildMonitor } = await import("./monitorModel");
     paint = buildMonitor(canvas);
     canvas.hidden = get("angle").hidden = get("motors").hidden = false;
+    get("viewNames").hidden = false;
     get("monitorView").setAttribute("hidden", "");
     drawArm();
   } catch (error) {
@@ -122,13 +135,25 @@ export function updateMonitor(s: Snapshot, refresh: boolean) {
   const next = current?.position ?? device;
   const simulation = s.decision?.simulation;
   const inMotion = !!current && simulation?.state === "candidate_ready" && !!simulation.target;
-  const origin = current ? simulation?.moveStart ?? (inMotion ? simulation?.screen : undefined) : start;
+  const moveStart = simulation?.moveStart ?? (inMotion ? simulation?.screen : null);
+  const previous = current ? moveStart ?? undefined : start;
   const color = s.decision?.simulation?.rgb?.color_rgb ?? s.decision?.rgb?.color_rgb ?? [255, 247, 232];
-  if (moving !== inMotion || !!start !== !!origin || origin?.some((v,i) => start?.[i] !== v) ||
+  const changed = current && (!samePoint(home, current.home) || !samePoint(reference, simulation?.imageOrigin));
+  if (current && changed) {
+    home = current.home;
+    reference = simulation?.imageOrigin;
+    trail = [];
+  }
+  const newMove = !samePoint(start, previous);
+  if (current && !previous && start) trail = [];
+  if (current && previous && (newMove || changed)) {
+    trail = recordMove(trail, current.home, previous, performance.now());
+  }
+  if (changed || moving !== inMotion || newMove ||
       next.some((v, i) => device[i] !== v) || color.some((v, i) => light[i] !== v)) {
     device = next;
     light = color;
-    start = origin ?? undefined;
+    start = previous;
     moving = inMotion;
     drawArm();
   }
@@ -167,6 +192,8 @@ export function resetMonitor() {
   device = [0, 300, 60];
   light = [255, 247, 232];
   start = undefined;
+  home = reference = undefined;
+  trail = [];
   moving = false;
   drawArm();
   offset = { x: 0, y: 0, z: 0 };

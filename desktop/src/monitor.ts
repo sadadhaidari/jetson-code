@@ -18,7 +18,7 @@ export function compareDepth(input: Distance | null | undefined, scale?: number)
 export function devicePosition(s: Snapshot) {
   if (s.state !== "live" || s.capturing) return;
   const d = s.decision?.simulation;
-  if (!d?.screen || !d.home || d.frame !== s.tracking?.frame) return;
+  if (!d?.screen || d.home?.length !== 3 || !d.home.every(Number.isFinite) || d.frame !== s.tracking?.frame) return;
   const position = d.state === "candidate_ready" && d.target ? d.movingScreen : d.screen;
   if (!position || position.length !== 3 || !position.every(Number.isFinite)) return;
   return { home: d.home, position, desired: d.desired };
@@ -55,4 +55,18 @@ export function armPath(x: number, y: number) {
   const elbowX = 205 + dx / 2 - dy * bend;
   const elbowY = 112 + dy / 2 + dx * bend;
   return `M205 112 L${elbowX} ${elbowY} L${x} ${y}`;
+}
+
+export type Ghost = { position: number[]; time: number };
+export const fadeTime = 12000;
+
+export function samePoint(a?: number[], b?: number[]) {
+  return a === b || !!a && !!b && a.length === b.length && a.every((v, i) => v === b[i]);
+}
+
+// The decision loop keeps moveStart until it approves another move.
+export function recordMove(trail: Ghost[], home: number[], start: number[], time: number) {
+  if (samePoint(home, start)) return trail;
+  const recent = trail.filter(g => time - g.time < fadeTime && !samePoint(g.position, start));
+  return [...recent.slice(-3), { position: start, time }];
 }
