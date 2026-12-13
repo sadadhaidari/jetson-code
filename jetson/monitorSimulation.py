@@ -106,6 +106,7 @@ class MonitorSimulation:
         self.screen = None
         self.images = []
         self.depths = []
+        self.depthOrigins = []
         self.distances = []
         self.recent = deque(maxlen=5)
 
@@ -115,9 +116,10 @@ class MonitorSimulation:
         self.recent.clear()
         self.images.clear()
         self.depths.clear()
+        self.depthOrigins.clear()
         self.distances.clear()
 
-    def setup(self, scan):
+    def setup(self, scan, shape):
         self.scan = scan
         self.screen = None
         self.recent.clear()
@@ -126,6 +128,12 @@ class MonitorSimulation:
         if len(samples) < 5:
             return
         self.reference = medianPose(samples)
+        # Keep the reference in the original image. The preview mirrors it once.
+        if self.stereo:
+            self.imageOrigin = [median(axis) for axis in zip(*self.depthOrigins)]
+        else:
+            x, y = midpoint(self.reference["left_eye"], self.reference["right_eye"])
+            self.imageOrigin = [.5 + x / shape[1], .5 + y / shape[0]]
         self.distance = median(self.distances) if self.distances else 650
         reference = self.reference if self.stereo else estimatePose(self.reference, self.reference, self.distance)
         if not reference:
@@ -165,11 +173,13 @@ class MonitorSimulation:
                     self.distances.append(report["distance"]["imageMm"])
             if depth:
                 self.depths.append(depth)
+                left, right = report["points"]["leftEye"], report["points"]["rightEye"]
+                self.depthOrigins.append([(left[k] + right[k]) / 2 for k in ("x", "y")])
             return None
         if not status["hasReference"]:
             return None
         if scan != self.scan:
-            self.setup(scan)
+            self.setup(scan, shape)
         if not self.screen:
             return None
 
@@ -191,5 +201,5 @@ class MonitorSimulation:
             self.recent.clear()
             packet.update(status="lost", landmarks={})
         trace = decisionTrace(self.screen.logic, packet, now, status["posture"])
-        trace.update(home=self.home, basis="stereo" if self.stereo else "image")
+        trace.update(home=self.home, imageOrigin=self.imageOrigin, basis="stereo" if self.stereo else "image")
         return self.screen.advance(trace, captured)

@@ -199,6 +199,13 @@ class CameraSimulationTests(unittest.TestCase):
         self.assertEqual(self.step(height=120)["seconds"], 0)
         self.assertEqual(self.step(height=70, age=550)["reason"], "stale_input")
 
+    def testOriginStaysFixedThroughAMove(self):
+        for _ in range(50):
+            trace = self.step(height=65)
+            self.assertEqual(trace["imageOrigin"], [.5, .5])
+            self.assertEqual(trace["home"], [0, 300, 60])
+        self.assertGreater(trace["screen"][1], 350)
+
     def testRejectedPostureAndReversal(self):
         for _ in range(40):
             trace = self.step(height=75, posture="unavailable")
@@ -223,7 +230,10 @@ class CameraSimulationTests(unittest.TestCase):
         self.step(scanning=True, lost=True)
         for _ in range(8):
             self.step(scanning=True, height=85)
-        self.assertEqual(self.step(height=85)["state"], "hold")
+        trace = self.step(height=85)
+        self.assertEqual(trace["state"], "hold")
+        self.assertEqual(trace["imageOrigin"], [.5, .5 - 85 / 360])
+        self.assertEqual(self.step(height=0, lost=True)["imageOrigin"], trace["imageOrigin"])
 
     def testNewScanAndMissingDepth(self):
         self.monitor.pause()
@@ -232,6 +242,7 @@ class CameraSimulationTests(unittest.TestCase):
             self.step(scanning=True, stereo=True, height=50)
         trace = self.step(stereo=True, height=50)
         self.assertEqual(trace["basis"], "stereo")
+        self.assertEqual(trace["imageOrigin"], [.5, .5 - 50 / 360])
         self.assertEqual(trace["state"], "hold")
         self.assertEqual(self.step()["reason"], "person_not_tracked")
 

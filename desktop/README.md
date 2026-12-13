@@ -4,6 +4,8 @@ EAMA opens a small camera window. Choose **Analysis** to see the decision tree b
 
 After calibration, **Analysis → Monitor** shows the Jetson’s decision on a virtual desk. The screen moves one axis at a time after three seconds in the same direction. A side lean blocks both axes. A forward or backward lean blocks depth. The webcam estimates motion from eye and shoulder spacing. The simulation uses stereo when the scan has enough valid depth readings.
 
+The camera cross marks your eye position during the scan. Each sketch marks the starting screen position. **Gap** is the change in eye position minus the distance the screen has moved. Positive values mean up or toward you.
+
 The image estimate assumes 63 mm between eyes. To scale the distance readout, face the camera and enter your measured distance in **More Options → Tracking Data**. The difference is the image estimate minus the OAK-D reading.
 
 Choose **Calibration → Guided Setup**. Hold still for eight seconds. Pause keeps the reference. Stopping the camera or hiding the window ends the session. If tracking drops, return to the frame.

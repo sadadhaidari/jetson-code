@@ -1,5 +1,5 @@
 import type { Snapshot } from "./hub";
-import { armPath, compareDepth, monitorShift } from "./monitor";
+import { armPath, compareDepth, monitorMath, monitorShift } from "./monitor";
 
 const get = (id: string) => document.getElementById(id)!;
 const input = get("knownDistance") as HTMLInputElement;
@@ -19,6 +19,10 @@ function draw() {
   get("frontArm").setAttribute("d", `M126 119V106L${126 + x} ${61 + y}`);
   get("monitorSide").setAttribute("transform", `translate(${z} ${y})`);
   get("sideArm").setAttribute("d", armPath(96 + z, 61 + y));
+  get("frontTravel").setAttribute("d", `M126 61l${x} ${y}`);
+  get("sideTravel").setAttribute("d", `M366 61l${z} ${y}`);
+  get("frontCenter").setAttribute("transform", `translate(${x} ${y})`);
+  get("sideCenter").setAttribute("transform", `translate(${z} ${y})`);
 }
 
 function show(id: string, value: string) {
@@ -37,12 +41,27 @@ function showDistance() {
   show("imageBasis", scale ? "Scaled Image" : "Image Estimate");
 }
 
+function showMath(s: Snapshot, axis: 1 | 2) {
+  const values = monitorMath(s, axis);
+  if (!values) return;
+  const row = get(axis === 1 ? "heightMath" : "depthMath") as HTMLTableRowElement;
+  row.classList.toggle("selected", s.decision?.simulation?.axis === "xyz"[axis]);
+  const signed = (n: number) => n.toFixed(1).replace(/^-0\.0$/, "0.0").replace("-", "−");
+  const screen = signed(values.screen);
+  row.cells[1].textContent = values.eyes == null ? "—" : signed(values.eyes);
+  row.cells[3].textContent = screen.startsWith("−") ? "(" + screen + ")" : screen;
+  row.cells[5].textContent = values.gap == null ? "—" : signed(values.gap);
+}
+
 export function updateMonitor(s: Snapshot) {
   last = s;
   showDistance();
   const position = monitorShift(s);
   get("monitorView").classList.toggle("held", !position);
+  get("screenMath").hidden = !position;
   if (!position) return;
+  showMath(s, 1);
+  showMath(s, 2);
   offset = position;
   draw();
 }

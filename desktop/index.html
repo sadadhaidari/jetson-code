@@ -67,6 +67,10 @@
                 <path d="M4 124H250 M270 124H516 M260 10V134"/>
                 <path stroke-dasharray="3 4" d="M126 4V124 M4 61H250 M280 61H506"/>
               </g>
+              <g class="screenOrigin" aria-hidden="true">
+                <rect x="68" y="27" width="116" height="68" rx="3"/>
+                <rect x="359" y="27" width="7" height="68" rx="1"/>
+              </g>
               <g class="hardware">
                 <path id="frontArm" d="M126 119V61"/>
                 <path d="M103 122H149 M103 119H149"/>
@@ -89,8 +93,24 @@
                   <path class="strip" d="M89 90V94"/>
                 </g>
               </g>
-              <g class="viewNames"><text x="126" y="139">Front</text><text x="394" y="139">Side</text></g>
+              <g class="screenOrigin" aria-hidden="true">
+                <path id="frontTravel" d="M126 61h0"/>
+                <path id="sideTravel" d="M366 61h0"/>
+                <path d="M119 61h14 M126 54v14 M359 61h14 M366 54v14"/>
+                <circle cx="126" cy="61" r="4"/>
+                <circle cx="366" cy="61" r="4"/>
+                <circle class="currentCenter" id="frontCenter" cx="126" cy="61" r="2.5"/>
+                <circle class="currentCenter" id="sideCenter" cx="366" cy="61" r="2.5"/>
+              </g>
+              <g class="viewNames"><text x="126" y="139">Front (Y)</text><text x="394" y="139">Side (Z)</text></g>
             </svg>
+            <table id="screenMath" aria-label="Movement from calibration in millimeters" hidden>
+              <thead><tr><th scope="col" tabindex="0" data-tip="The cross marks the origin. Each row subtracts screen travel from eye movement since calibration. Positive values mean up or toward you. Values are rounded after subtraction.">Axis (mm)</th><th scope="col">Eye Shift</th><th>−</th><th scope="col">Screen Shift</th><th>≈</th><th scope="col">Gap</th></tr></thead>
+              <tbody>
+                <tr id="heightMath"><th scope="row">Height (Y)</th><td></td><td>−</td><td></td><td>≈</td><td></td></tr>
+                <tr id="depthMath"><th scope="row">Depth (Z)</th><td></td><td>−</td><td></td><td>≈</td><td></td></tr>
+              </tbody>
+            </table>
             <div id="distance" aria-label="Camera to eye distance">
               <div><span id="imageBasis">Image Estimate</span><b id="imageDepth">—</b></div>
               <div><span>OAK-D</span><b id="stereoDepth">—</b></div>

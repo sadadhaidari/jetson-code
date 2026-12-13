@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { armPath, compareDepth, monitorShift } from "../src/monitor.ts";
+import { armPath, compareDepth, monitorMath, monitorShift } from "../src/monitor.ts";
 
 const sample = {
   state: "live",
@@ -38,6 +38,22 @@ test("only a matched screen decision moves the drawing", () => {
   const high = monitorShift(frame).y;
   simulation.screen = [0,480,60];
   assert.ok(monitorShift(frame).y < high);
+});
+
+test("eye and screen shifts share an origin and the gap uses unrounded travel", () => {
+  const simulation = {frame:2,home:[0,300,60],screen:[0,300,60],desired:[0,368.906,5],
+    target:[0,368.906,60],movingScreen:[0,334.453,60],state:"candidate_ready"};
+  const frame = {state:"live",tracking:{frame:2},decision:{simulation}};
+  const height = monitorMath(frame,1);
+  assert.equal(height.eyes.toFixed(1),"68.9");
+  assert.equal(height.screen.toFixed(1),"34.5");
+  assert.equal(height.gap.toFixed(1),"34.5");
+  assert.deepEqual(monitorMath(frame,2),{eyes:-55,screen:0,gap:-55});
+  simulation.state = "hold";
+  simulation.desired = null;
+  simulation.screen = [0,335,60];
+  assert.deepEqual(monitorMath(frame,1),{screen:35});
+  assert.equal(monitorMath({...frame, state:"paused"},1),undefined);
 });
 
 test("both monitor arm links stay the same length across the range", () => {

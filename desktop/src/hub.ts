@@ -198,7 +198,11 @@ function render(snapshot: Snapshot, decoded?: HTMLImageElement) {
     lastFrame = snapshot.frameId ?? 0;
   } else if (!active) image = undefined;
   if (decoded || !active || (wasLive && paused)) {
-    drawOverlay(state === "live" ? snapshot.anchors : null, image);
+    const simulation = snapshot.decision?.simulation;
+    const analysis = document.querySelector(".home")?.getAttribute("data-page") === "flow";
+    const origin = analysis && state === "live" && !calibrating && simulation?.frame === snapshot.tracking?.frame
+      ? simulation?.imageOrigin : undefined;
+    drawOverlay(state === "live" ? snapshot.anchors : null, image, origin);
     updateMonitor(snapshot);
   }
   feed.hidden = !image;

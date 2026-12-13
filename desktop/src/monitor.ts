@@ -15,20 +15,36 @@ export function compareDepth(input: Distance | null | undefined, scale?: number)
 }
 
 // The arm drawing uses only the device position reported by the decision loop.
-export function monitorShift(s: Snapshot) {
+function devicePosition(s: Snapshot) {
   if (s.state !== "live" || s.capturing) return;
   const d = s.decision?.simulation;
   if (!d?.screen || !d.home || d.frame !== s.tracking?.frame) return;
   const position = d.state === "candidate_ready" && d.target ? d.movingScreen : d.screen;
   if (!position || position.length !== 3 || !position.every(Number.isFinite)) return;
-  const [x, y, z] = position;
+  return { home: d.home, position, desired: d.desired };
+}
+
+export function monitorMath(s: Snapshot, axis: 1 | 2) {
+  const device = devicePosition(s);
+  if (!device) return;
+  const { home, position, desired } = device;
+  const screen = position[axis] - home[axis];
+  if (!desired) return { screen };
+  const eyes = desired[axis] - home[axis];
+  return { eyes, screen, gap: eyes - screen };
+}
+
+export function monitorShift(s: Snapshot) {
+  const device = devicePosition(s);
+  if (!device) return;
+  const { home, position: [x, y, z] } = device;
   // Compress large height changes so a second move still shows on the drawing.
-  const height = d.home[1] - y;
+  const height = home[1] - y;
   const clamp = (value: number, limit: number) => Math.max(-limit, Math.min(limit, value));
   return {
-    x: clamp((x - d.home[0]) * .5, 56),
+    x: clamp((x - home[0]) * .5, 56),
     y: 18 * height / (65 + Math.abs(height)),
-    z: clamp((d.home[2] - z) * .6, 38),
+    z: clamp((home[2] - z) * .6, 38),
   };
 }
 

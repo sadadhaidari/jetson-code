@@ -7,6 +7,7 @@ type Axis = "x" | "y" | "z";
 export interface Decision {
   simulation?: Decision | null;
   home?: number[];
+  imageOrigin?: number[];
   basis?: "image" | "stereo";
   frame: number;
   state: "hold" | "qualifying" | "cooldown" | "candidate_ready";
@@ -230,7 +231,7 @@ export function showFlow(s: Snapshot) {
   label(get("simulationBasis"), d ? basis + " / Motors Off" : "Motors Off");
   if (!d) {
     const reason = s.state === "paused" ? "Paused" : s.state !== "live" ? "Waiting for Camera"
-      : s.capturing ? "Scanning" : !s.hasReference ? "Run Quick Scan" : "Check Reference";
+      : s.capturing ? "Scanning" : !s.hasReference ? "Calibration Required" : "Check Reference";
     screen("Screen Held", reason);
     return showPosture(s, pose);
   }

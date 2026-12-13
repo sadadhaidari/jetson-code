@@ -309,6 +309,26 @@ footer .link { margin-left:auto; }
 .monitorHeading h2 { font-size:.91rem; }
 #monitorView { display:block; width:100%; height:auto; max-height:clamp(7rem,18vh,9rem); }
 #monitorView.held .hardware { opacity:.45; }
+.screenOrigin { fill:none; stroke:var(--blue); stroke-width:1.35; }
+.screenOrigin rect { stroke-dasharray:3 3; opacity:.6; }
+.screenOrigin .currentCenter { fill:var(--blue); stroke:var(--panel); stroke-width:1; }
+#monitorView.held .screenOrigin { display:none; }
+#screenMath { width:100%; text-align:right; border-collapse:collapse; font-size:.85rem; font-variant-numeric:tabular-nums; }
+#screenMath :is(th,td) { padding:.14rem 0; font-weight:500; }
+#screenMath thead th { font-size:.78rem; color:var(--sub); }
+#screenMath thead th:first-child { text-decoration:underline dotted; text-underline-offset:3px; cursor:help; }
+#screenMath :is(th,td):nth-child(3),#screenMath :is(th,td):nth-child(5) { width:10%; color:var(--sub); text-align:center; }
+@media (max-height:800px) {
+  #monitorView:not(.held) { max-height:7.5rem; }
+}
+@media (max-width:28rem) {
+  #screenMath,#screenMath thead th { font-size:.74rem; }
+  #screenMath :is(th,td):nth-child(3),#screenMath :is(th,td):nth-child(5) { width:6%; }
+}
+#screenMath tbody td:last-child { font-weight:650; }
+#screenMath .selected { color:var(--blue); }
+#screenMath:not([hidden]) + #distance { border-top:1px solid var(--line); padding-top:.38rem; font-size:.82rem; margin-top:.32rem; }
+#screenMath:not([hidden]) + #distance div { flex-direction:row; flex-wrap:wrap; justify-content:flex-start; gap:0 .4rem; }
 .guides { fill:none; stroke:var(--line); }
 .hardware { stroke:var(--ink); stroke-width:1.6; stroke-linejoin:round; stroke-linecap:round; fill:var(--panel); }
 .hardware path { fill:none; }
