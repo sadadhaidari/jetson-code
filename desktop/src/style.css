@@ -155,8 +155,6 @@ footer .link { margin-left:auto; }
 #setupNote { max-width:26rem; }
 #readings { gap:.7rem; }
 #readings h3 { margin-top:.8rem; }
-#reference { align-self:flex-start; }
-#reference-progress { width:100%; }
 #sessionTime,#historyScope { color:var(--sub); font-size:.85rem; }
 #reviewPosture { font-size:.86rem; }
 #sessionStats { margin-bottom:1rem; border-block:1px solid var(--line); padding-block:.45rem; }
@@ -306,9 +304,16 @@ footer .link { margin-left:auto; }
 
 
 .drawing {
+  position:relative;
   display:grid; place-items:center; border-radius:.55rem;
   background:radial-gradient(circle,var(--line) .75px,transparent 1px) center/18px 18px var(--sheet);
 }
+#armModel { position:absolute; inset:0 0 3rem; width:100%; height:calc(100% - 3rem); cursor:grab; touch-action:none; }
+#armModel:active { cursor:grabbing; }
+#angle { position:absolute; bottom:.65rem; left:50%; transform:translateX(-50%); background:var(--fill); }
+#angle button { white-space:nowrap; font-size:.8rem; min-height:1.55rem; padding:.15rem .75rem; }
+#drawingSlot .drawing:has(#armModel:not([hidden])) { height:clamp(12rem,31vh,20rem); }
+#monitorPanel .drawing:has(#armModel:not([hidden])) { height:clamp(19rem,31vw,28rem); }
 #monitorView { display:block; width:100%; height:auto; max-height:10rem; }
 #monitorPanel .drawing { margin-top:.9rem; min-height:clamp(12rem,23vw,21rem); }
 @media (min-width:60.01rem) {

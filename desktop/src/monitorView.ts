@@ -1,5 +1,5 @@
 import type { Snapshot } from "./hub";
-import { armPath, compareDepth, monitorMath, monitorShift } from "./monitor";
+import { devicePosition, armPath, compareDepth, monitorMath, monitorShift } from "./monitor";
 
 const get = (id: string) => document.getElementById(id)!;
 const input = get("knownDistance") as HTMLInputElement;
@@ -8,6 +8,27 @@ const defaultNote = get("scaleNote").textContent!;
 let last: Snapshot = { state: "off" };
 let scale: number | undefined;
 let offset = { x: 0, y: 0, z: 0 };
+
+const canvas = get("armModel") as HTMLCanvasElement;
+let device = [0, 300, 60];
+let light = [255, 247, 232];
+let paint: ((position: number[], color: number[]) => void) | undefined;
+
+// Load WebGL only when Analysis is opened. Keep the sketches on older machines.
+const visible = new IntersectionObserver(async entries => {
+  if (!entries.some(entry => entry.isIntersecting)) return;
+  visible.disconnect();
+  try {
+    const { buildMonitor } = await import("./monitorModel");
+    paint = buildMonitor(canvas);
+    canvas.hidden = get("angle").hidden = false;
+    get("monitorView").setAttribute("hidden", "");
+    paint(device, light);
+  } catch (error) {
+    console.warn("3D view unavailable", error);
+  }
+});
+visible.observe(get("result"));
 
 function distance(value: number | null) {
   return value == null ? "—" : (value / 10).toFixed(1) + " cm";
@@ -57,6 +78,13 @@ export function updateMonitor(s: Snapshot, refresh: boolean) {
   last = s;
   if (refresh) showDistance();
   const position = monitorShift(s);
+  const next = devicePosition(s)?.position ?? device;
+  const color = s.decision?.simulation?.rgb?.color_rgb ?? s.decision?.rgb?.color_rgb ?? [255, 247, 232];
+  if (next.some((v, i) => device[i] !== v) || color.some((v, i) => light[i] !== v)) {
+    device = next;
+    light = color;
+    paint?.(device, light);
+  }
   get("monitorView").classList.toggle("held", !position);
   get("screenMath").hidden = !position;
   if (!position) return;
@@ -64,8 +92,10 @@ export function updateMonitor(s: Snapshot, refresh: boolean) {
     showMath(s, 1);
     showMath(s, 2);
   }
-  offset = position;
-  draw();
+  if (!paint) {
+    offset = position;
+    draw();
+  }
 }
 
 get("distanceSetup").onsubmit = event => {
@@ -87,6 +117,9 @@ function clearScale() {
 get("resetScale").onclick = clearScale;
 export function resetMonitor() {
   last = { state: "off" };
+  device = [0, 300, 60];
+  light = [255, 247, 232];
+  paint?.(device, light);
   offset = { x: 0, y: 0, z: 0 };
   draw();
   clearScale();

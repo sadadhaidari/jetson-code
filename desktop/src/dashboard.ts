@@ -3,6 +3,7 @@ import {
   createIcons, Activity, Camera, ChartNoAxesColumn, ChevronDown, Coffee, Crosshair, Ellipsis,
   History, Maximize2, Minimize2, Monitor, Pause, Play, ScanFace, Settings2, Square, Terminal,
 } from "lucide";
+import { openGuide, leaveGuide } from "./guide";
 import { trendPoints } from "./trend";
 import type { Snapshot } from "./hub";
 
@@ -124,10 +125,15 @@ tabs.forEach((tab, index) => {
   };
 });
 
+byId("setOrigin").onclick = () => {
+  go("calibration");
+  openGuide("flow");
+};
+
 byId("reviewPosture").onclick = () => {
   if (latest.posture === "uncalibrated") {
     go("calibration");
-    byId("guided").click();
+    openGuide();
   } else {
     go("flow");
     selectDetail("postureScores");
@@ -136,6 +142,7 @@ byId("reviewPosture").onclick = () => {
 };
 
 function go(view: string, kind = "all", rows?: Interval[]) {
+  if (page === "calibration" && view !== page) leaveGuide();
   const compact = view === "overview";
   if (compact !== (page === "overview")) {
     void invoke("size_workspace", { compact }).catch(console.warn);
@@ -185,7 +192,10 @@ function setExpanded(expanded: boolean) {
 }
 
 for (const button of document.querySelectorAll<HTMLButtonElement>("[data-view],[data-go]")) {
-  button.onclick = () => go(button.dataset.view ?? button.dataset.go!);
+  button.onclick = () => {
+    go(button.dataset.view ?? button.dataset.go!);
+    if (button.id === "scoreSetup") openGuide("flow");
+  };
 }
 byId("expand").onclick = () => setExpanded(!workspace.classList.contains("expanded"));
 document.addEventListener("keydown", (event) => {

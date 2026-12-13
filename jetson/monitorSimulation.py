@@ -13,6 +13,10 @@ from headGeometry import landmarkIndices
 from movement import cameraLabel
 
 
+# Half the active height of a 27-inch, 16:9 panel, in millimeters.
+halfPanelHeight = 27 * 25.4 * 9 / hypot(16, 9) / 2
+
+
 def medianPose(samples):
     return {name: [median(values) for values in zip(*(s[name] for s in samples))]
             for name in landmarkIndices}
@@ -82,7 +86,7 @@ class VirtualScreen:
 
     def topEdge(self):
         x, y, z = self.position
-        return [x, y + 150, z]
+        return [x, y + halfPanelHeight, z]
 
     def advance(self, trace, now):
         target = trace["target"] if trace["state"] == "candidate_ready" else None

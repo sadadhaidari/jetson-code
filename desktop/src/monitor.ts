@@ -15,7 +15,7 @@ export function compareDepth(input: Distance | null | undefined, scale?: number)
 }
 
 // The arm drawing uses only the device position reported by the decision loop.
-function devicePosition(s: Snapshot) {
+export function devicePosition(s: Snapshot) {
   if (s.state !== "live" || s.capturing) return;
   const d = s.decision?.simulation;
   if (!d?.screen || !d.home || d.frame !== s.tracking?.frame) return;

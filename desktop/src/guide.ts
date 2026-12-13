@@ -3,7 +3,7 @@ import type { Snapshot } from "./hub";
 const el = (id: string) => document.getElementById(id)!;
 const next = el("next") as HTMLButtonElement;
 const guide = el("guide");
-const reference = el("reference");
+let returnView = "overview";
 let step = 0;
 let latest: Snapshot = { state: "off" };
 let started = false;
@@ -33,9 +33,19 @@ export function resetGuide() {
   show(0);
 }
 
-export function setupGuide(cancel: () => void) {
+export function openGuide(view = "overview") {
+  returnView = view;
+  show(1);
+  el("skip").focus();
+}
+
+export function leaveGuide() {
+  if (step) finish();
+}
+
+export function setupGuide(start: () => void, cancel: () => void) {
   cancelCapture = cancel;
-  el("guided").onclick = () => show(1);
+  el("guided").onclick = () => openGuide();
   el("skip").onclick = finish;
   el("back").onclick = () => {
     if (step === 3) cancelCapture();
@@ -44,9 +54,8 @@ export function setupGuide(cancel: () => void) {
   next.onclick = () => {
     if (step === 1) show(2);
     else if (step === 2) {
-      if (reference.getAttribute("aria-disabled") === "true") return;
       show(3);
-      reference.click();
+      start();
       pending = window.setTimeout(() => {
         if (step === 3 && !started) {
           cancelCapture();
@@ -57,7 +66,7 @@ export function setupGuide(cancel: () => void) {
       }, 3500);
     } else if (step === 4) {
       finish();
-      document.querySelector<HTMLButtonElement>('[data-view="overview"]')!.click();
+      document.querySelector<HTMLButtonElement>(`[data-view="${returnView}"]`)!.click();
     }
   };
 }
@@ -75,12 +84,14 @@ export function updateGuide(s: Snapshot) {
       started = true;
       window.clearTimeout(pending);
     } else if (started || s.state === "paused" || s.state === "failed") {
-      if (started && live && s.hasReference && !s.notice) {
+      if (started && live && s.hasReference && s.decision?.simulation?.imageOrigin && !s.notice) {
         show(4);
         return;
       }
       show(2);
-      trouble = s.notice || "The scan stopped. Hold still and try again.";
+      trouble = s.notice || (s.hasReference && !s.decision?.simulation?.imageOrigin
+        ? "Face the camera and scan again to set the screen origin."
+        : "The scan stopped. Hold still and try again.");
     }
   }
   function guidance() {
@@ -104,7 +115,7 @@ export function updateGuide(s: Snapshot) {
     !live || !face || !shoulders || s.posture === "unavailable"
       ? "Return to the frame to restart."
       : "Keep still.",
-    "Reference saved.",
+    "Posture and screen origin saved.",
   ];
   function set(id: string, value: string) {
     if (el(id).textContent !== value) el(id).textContent = value;

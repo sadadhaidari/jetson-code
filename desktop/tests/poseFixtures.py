@@ -4,7 +4,7 @@ from math import cos, radians, sin
 
 from decision.example import CALIBRATION, DEVICE, makeExamplePacket
 from decision.logic import DecisionLogic
-from monitorSimulation import VirtualScreen
+from monitorSimulation import VirtualScreen, halfPanelHeight
 from decision.posture import measurePosture
 from decisionFlow import decisionTrace
 from postureAssessment import PostureAssessment
@@ -69,8 +69,7 @@ def demoEngine():
     logic.calibration["posture_reference"] = reference["values"]
     logic.calibration["neutral_head_to_shoulders_mm"] = reference["head_to_shoulders_mm"]
     logic.device["screen_xyz_mm"] = [0, 300, 60]
-    # The demo panel is 300 mm tall. Its top edge follows the screen center.
-    logic.device["screen_top_xyz_mm"] = [0, 450, 60]
+    logic.device["screen_top_xyz_mm"] = [0, 300 + halfPanelHeight, 60]
     logic.command("start")
     return logic
 

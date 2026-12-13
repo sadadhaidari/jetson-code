@@ -45,9 +45,7 @@ const message = document.querySelector<HTMLElement>("#preview-message")!;
 const announcement = document.querySelector<HTMLElement>("#preview-announcement")!;
 const preview = document.querySelector<HTMLButtonElement>("#preview-toggle")!;
 const setOrigin = document.querySelector<HTMLButtonElement>("#setOrigin")!;
-const reference = document.querySelector<HTMLButtonElement>("#reference")!;
 const posture = document.querySelector<HTMLElement>("#posture-state")!;
-const progress = document.querySelector<HTMLProgressElement>("#reference-progress")!;
 const tracking = document.querySelector<HTMLElement>("#tracking-state")!;
 const toggleTracking = document.querySelector<HTMLButtonElement>("#tracking-toggle")!;
 const error = document.querySelector<HTMLElement>("#operation-error")!;
@@ -179,7 +177,6 @@ function renderMeasurements(snapshot: Snapshot) {
   label(setupNote, snapshot.notice || (snapshot.capturing ? "Hold still." : saved ? "" : "Sit upright for 8 seconds."));
   setupNote.hidden = !setupNote.textContent;
   measurements.hidden = !saved || !!snapshot.capturing;
-  reference.hidden = !saved || !!snapshot.capturing;
   document.getElementById("guided")!.hidden = !!snapshot.capturing;
   scoreNote.hidden = !measured;
   label(scoreNote, "1× is the limit.");
@@ -249,14 +246,9 @@ function render(snapshot: Snapshot, decoded?: HTMLImageElement) {
   label(tracking, active && !paused && cause ? metrics[cause] : "");
   label(preview.querySelector("span")!, inactive ? "Start" : "Stop");
   label(toggleTracking.querySelector("span")!, paused ? "Resume" : "Pause");
-  label(reference, "Quick Scan (8 s)");
-  progress.hidden = !calibrating;
-  progress.value = snapshot.progress ?? 0;
   preview.setAttribute("aria-disabled", String(busy));
-  const canSet = state === "live" && snapshot.ready && !calibrating;
-  reference.setAttribute("aria-disabled", String(busy || !canSet));
-  setOrigin.disabled = busy || (!canSet && !calibrating);
-  label(setOrigin.querySelector("span")!, calibrating ? "Cancel" : snapshot.hasReference ? "Reset Origin" : "Set Origin");
+  setOrigin.disabled = busy || calibrating;
+  label(setOrigin.querySelector("span")!, snapshot.hasReference ? "Recalibrate" : "Calibrate");
   toggleTracking.hidden = !(active || state === "waiting");
   toggleTracking.setAttribute("aria-disabled", String(busy));
   if (refresh) renderMeasurements(snapshot);
@@ -368,13 +360,6 @@ export function setHubVisibility(value: boolean) {
 preview.addEventListener("click", () => {
   if (!busy) void changePreview(current.state === "off" || current.state === "failed");
 });
-setOrigin.onclick = () => {
-  if (current.capturing) void send("cancel", setOrigin);
-  else void send("reference", setOrigin);
-};
-reference.addEventListener("click", () => {
-  void send("reference", reference);
-});
 toggleTracking.addEventListener(
   "click",
   () =>
@@ -383,7 +368,16 @@ toggleTracking.addEventListener(
       toggleTracking,
     ),
 );
-setupGuide(() => void send("cancel", document.querySelector<HTMLButtonElement>("#skip")!));
+// Leaving the guide can race the Jetson's reply to the start command.
+let scanRequest = Promise.resolve();
+setupGuide(
+  () => { scanRequest = send("reference", document.querySelector<HTMLButtonElement>("#next")!); },
+  async () => {
+    const session = generation;
+    await scanRequest;
+    if (session === generation) await send("cancel", document.querySelector<HTMLButtonElement>("#skip")!);
+  },
+);
 document.addEventListener("profileChange", () => {
   const wasLive = visible && current.state === "live";
   void changePreview(visible && wasLive);
