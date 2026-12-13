@@ -114,7 +114,7 @@ export function showTip() {
   }).observe(lamp, { attributes: true, attributeFilter: ["data-tip"] });
   document.addEventListener("click",event=>{
     const button = (event.target as HTMLElement).closest("[data-tip]");
-    if (button && !button.classList.contains("step")) open(event);
+    if (button && !button.matches(".step, #jointList button")) open(event);
     else hide();
   });
   document.addEventListener("pointerout",event=>{

@@ -203,8 +203,8 @@ function render(snapshot: Snapshot, decoded?: HTMLImageElement) {
     : decision?.state === "qualifying" && (decision.seconds ?? 0) >= .45 ? Math.min(1, decision.seconds! / 3) : 0;
   document.querySelector<HTMLElement>("#motionProgress i")!.style.transform = "scaleX(" + progressValue + ")";
   // Keep the camera and drawing live. Refresh the numbers together twice a second.
-  const key = [state, calibrating, snapshot.hasReference, snapshot.notice, snapshot.posture === "unavailable",
-    !!decision?.desired, decision?.state === "candidate_ready", !!snapshot.tracking?.distance?.eyePixels, snapshot.tracking?.paired].join();
+  const key = [state, paused, calibrating, snapshot.hasReference, snapshot.notice,
+    decision?.state === "candidate_ready"].join();
   const refresh = key !== readingState || performance.now() >= nextReading;
   if (refresh) {
     readingState = key;
@@ -235,15 +235,17 @@ function render(snapshot: Snapshot, decoded?: HTMLImageElement) {
     points.every(p => p.depthMm != null && p.depthMm > 0);
   sourceLabel.hidden = !active;
   label(sourceLabel, paused ? "Paused" : hasDepth ? "Depth Available" : snapshot.tracking?.distance?.stereoMm ? "Eye Depth" : "2D");
-  const verdict = snapshot.hasReference && snapshot.posture === "unavailable"
-    ? "Tracking Lost" : postureLabels[snapshot.posture ?? ""] ?? "";
-  const status = { off: "Stopped", starting: "Starting", waiting: "Waiting for Camera", failed: "Unavailable" };
-  label(posture, paused ? "Paused" : active ? (verdict || "Tracking") : status[state]);
-  posture.parentElement!.dataset.state = paused ? "paused" : snapshot.posture ?? state;
+  if (refresh) {
+    const verdict = snapshot.hasReference && snapshot.posture === "unavailable"
+      ? "Tracking Lost" : postureLabels[snapshot.posture ?? ""] ?? "";
+    const status = { off: "Stopped", starting: "Starting", waiting: "Waiting for Camera", failed: "Unavailable" };
+    label(posture, paused ? "Paused" : active ? (verdict || "Tracking") : status[state]);
+    posture.parentElement!.dataset.state = paused ? "paused" : snapshot.posture ?? state;
+  }
   toggleTracking.classList.toggle("play", paused);
   preview.classList.toggle("play", inactive);
   const cause = snapshot.readings?.cause;
-  label(tracking, active && !paused && cause ? metrics[cause] : "");
+  if (refresh) label(tracking, active && !paused && cause ? metrics[cause] : "");
   label(preview.querySelector("span")!, inactive ? "Start" : "Stop");
   label(toggleTracking.querySelector("span")!, paused ? "Resume" : "Pause");
   preview.setAttribute("aria-disabled", String(busy));

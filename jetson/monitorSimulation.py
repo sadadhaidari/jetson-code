@@ -17,8 +17,15 @@ from movement import cameraLabel
 halfPanelHeight = 27 * 25.4 * 9 / hypot(16, 9) / 2
 
 
-def medianPose(samples):
-    return {name: [median(values) for values in zip(*(s[name] for s in samples))]
+def trimmedMean(values):
+    if len(values) < 5:
+        return median(values)
+    middle = sorted(values)[1:-1]
+    return sum(middle) / len(middle)
+
+
+def filteredPose(samples, center=median):
+    return {name: [center(values) for values in zip(*(s[name] for s in samples))]
             for name in landmarkIndices}
 
 
@@ -75,6 +82,7 @@ def estimatePose(pose, reference, distance):
 class VirtualScreen:
     def __init__(self, logic):
         self.logic = logic
+        self.moveStart = None
         self.position = logic.device["screen_xyz_mm"]
         self.target = None
 
@@ -89,6 +97,7 @@ class VirtualScreen:
         return [x, y + halfPanelHeight, z]
 
     def advance(self, trace, now):
+        trace["moveStart"] = self.moveStart
         target = trace["target"] if trace["state"] == "candidate_ready" else None
         if target is None:
             if self.target is not None:
@@ -96,6 +105,7 @@ class VirtualScreen:
                 trace["screen"] = self.position
             return trace
         if target != self.target:
+            self.moveStart = trace["moveStart"] = self.position
             self.target = target
             self.started = now
         # Preview the fixed target over one second. Only the simulated device
@@ -120,7 +130,7 @@ class MonitorSimulation:
         self.depths = []
         self.depthOrigins = []
         self.distances = []
-        self.recent = deque(maxlen=5)
+        self.recent = deque(maxlen=24)
 
     def pause(self):
         if self.screen:
@@ -139,7 +149,7 @@ class MonitorSimulation:
         samples = self.depths if self.stereo else self.images
         if len(samples) < 5:
             return
-        self.reference = medianPose(samples)
+        self.reference = filteredPose(samples)
         # Keep the reference in the original image. The preview mirrors it once.
         if self.stereo:
             self.imageOrigin = [median(axis) for axis in zip(*self.depthOrigins)]
@@ -204,8 +214,13 @@ class MonitorSimulation:
             self.pause()
         imageEyes = None
         if pose:
-            self.recent.append(pose)
-            pose = medianPose(self.recent)
+            self.recent.append((captured, pose))
+            # Retain five frames at low frame rates. At 30 fps a five-frame
+            # filter covers only 0.13 seconds, so use a longer webcam window.
+            window = 0 if self.stereo else .4
+            while len(self.recent) > 5 and captured - self.recent[0][0] > window:
+                self.recent.popleft()
+            pose = filteredPose([sample for _, sample in self.recent], median if self.stereo else trimmedMean)
             if self.stereo:
                 imageEyes = imageMidpoint(report)
             else:

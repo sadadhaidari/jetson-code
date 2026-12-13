@@ -309,6 +309,21 @@ footer .link { margin-left:auto; }
   background:radial-gradient(circle,var(--line) .75px,transparent 1px) center/18px 18px var(--sheet);
 }
 #armModel { position:absolute; inset:0 0 3rem; width:100%; height:calc(100% - 3rem); cursor:grab; touch-action:none; }
+#jointPin {
+  position:absolute; transform:translate(-50%,-50%); pointer-events:none;
+  display:grid; place-items:center; border-radius:50%; width:1.75rem; height:1.75rem;
+  background:#075eac; color:white; font-size:.78rem; font-weight:600;
+  border:2px solid white; box-shadow:0 1px 5px #10182040;
+}
+#motors { padding:.68rem 0 .8rem; border-top:1px solid var(--line); }
+#motors>div:first-child { display:flex; justify-content:space-between; font-size:.84rem; margin-bottom:.42rem; gap:.4rem; }
+#jointStatus { color:var(--sub); }
+#jointList { display:grid; grid-template-columns:repeat(5,1fr); gap:2px; }
+#jointList button { display:flex; flex-direction:column; font-weight:500; font-size:.79rem; padding:.28rem 0; gap:0; border:0; }
+#jointList button b { color:var(--sub); font-size:.72rem; }
+#jointList button span { font-size:.84rem; color:var(--sub); }
+#jointList button.changed span { color:var(--blue); font-weight:650; }
+#jointList button[aria-pressed=true] { background:var(--fill); box-shadow:inset 0 -2px var(--blue); }
 #armModel:active { cursor:grabbing; }
 #angle { position:absolute; bottom:.65rem; left:50%; transform:translateX(-50%); background:var(--fill); }
 #angle button { white-space:nowrap; font-size:.8rem; min-height:1.55rem; padding:.15rem .75rem; }

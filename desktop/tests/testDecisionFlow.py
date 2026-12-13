@@ -3,6 +3,7 @@
 from pathlib import Path
 import sys
 import unittest
+from math import sin
 
 root = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(root), str(root / "jetson")]
@@ -190,7 +191,9 @@ class CameraSimulationTests(unittest.TestCase):
         position = trace["movingScreen"]
         self.assertGreater(position[1], 300)
         self.assertLess(position[1], trace["target"][1])
-        self.assertEqual(self.step(lost=True)["screen"], position)
+        held = self.step(lost=True)
+        self.assertEqual(held["screen"], position)
+        self.assertEqual(held["moveStart"], held["home"])
         for _ in range(26):
             trace = self.step(height=70)
             self.assertEqual(trace["screen"], position)
@@ -216,7 +219,7 @@ class CameraSimulationTests(unittest.TestCase):
         self.assertEqual(trace["state"], "candidate_ready")
         self.assertGreaterEqual(trace["seconds"], 3)
 
-    def testSmallScoreChangesDoNotSwapAxes(self):
+    def testKeepHeightWhileDepthScoreChanges(self):
         for _ in range(12):
             trace = self.step(height=42, depth=45)
         self.assertEqual(trace["axis"], "y")
@@ -226,8 +229,35 @@ class CameraSimulationTests(unittest.TestCase):
         self.assertEqual(trace["axis"], "y")
         for _ in range(6):
             trace = self.step(height=42, depth=70)
+        self.assertEqual(trace["axis"], "y")
+        self.assertGreater(trace["seconds"], 2)
+        for _ in range(8):
+            trace = self.step(height=42, depth=70)
+        self.assertEqual(trace["state"], "candidate_ready")
+        self.assertEqual(trace["target"][2], 60)
+
+    def testChangingHeightAndDepth(self):
+        for frame in range(75):
+            trace = self.step(height=44 + 5 * sin(frame * .5), depth=54 + 25 * sin(frame * .6))
+            if trace["target"]:
+                self.assertGreaterEqual(trace["seconds"], 3)
+        self.assertNotEqual(trace["screen"], trace["home"])
+        self.assertEqual(trace["moveStart"], trace["home"])
+
+    def testShortShoulderJitterAndRisingHead(self):
+        for frame in range(56):
+            trace = self.step(height=38 + .5 * frame, side=23 if frame % 14 < 3 else 0)
+        self.assertGreater(trace["screen"][1], 338)
+        self.assertEqual(trace["moveStart"], trace["home"])
+
+    def testHeightDropsIntoRangeAndDepthCanTakeOver(self):
+        for _ in range(21):
+            self.step(height=42)
+        for _ in range(10):
+            trace = self.step(height=0, depth=75)
         self.assertEqual(trace["axis"], "z")
-        self.assertLess(trace["seconds"], .5)
+        self.assertLess(trace["seconds"], 1)
+        self.assertIsNone(trace["target"])
 
     def testSustainedDipAndLossResetTheTimer(self):
         for _ in range(23):

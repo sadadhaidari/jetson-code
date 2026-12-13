@@ -61,6 +61,7 @@
           <section id="result" hidden>
             <div class="drawing">
             <canvas id="armModel" tabindex="0" hidden aria-label="27-inch monitor and articulated arm. Drag or use arrow keys to rotate. Home resets the view."></canvas>
+            <span id="jointPin" aria-hidden="true" hidden></span>
             <div class="segments" id="angle" role="group" aria-label="Monitor view" hidden>
               <button aria-pressed="true">3D</button><button aria-pressed="false">Front</button><button aria-pressed="false">Side</button>
             </div>
@@ -109,6 +110,16 @@
               <strong id="motionLabel" tabindex="0" data-tip="The drawing previews the decision. The motors stay off."></strong>
               <button id="setOrigin" class="link" data-tip="Open guided calibration to set your posture and screen origin."><i data-lucide="crosshair"></i><span>Calibrate</span></button>
             </div>
+            <section id="motors" aria-label="Simulated motors" hidden>
+              <div><strong id="jointName">Motor Angles</strong><span id="jointStatus">Simulation</span></div>
+              <div id="jointList">
+                <button data-tip="Turns the whole arm. Positive turns it to your right in Front view."><b>M1</b>Base<span></span></button>
+                <button data-tip="Rotates the first link at the base. Positive turns clockwise in Side view."><b>M2</b>Shoulder<span></span></button>
+                <button data-tip="Positive opens the elbow. Negative folds it."><b>M3</b>Elbow<span></span></button>
+                <button data-tip="Counters the shoulder and elbow to keep the panel upright. Positive tilts the face up."><b>M4</b>Tilt<span></span></button>
+                <button data-tip="Turns only the panel. Positive turns it to your right in Front view."><b>M5</b>Swivel<span></span></button>
+              </div>
+            </section>
             <details id="measurementsPanel">
               <summary>Measurements<i data-lucide="chevron-down"></i></summary>
               <table id="screenMath" aria-label="Movement from calibration in millimeters" hidden>

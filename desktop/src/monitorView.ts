@@ -1,3 +1,4 @@
+import { armPose } from "./armGeometry";
 import type { Snapshot } from "./hub";
 import { devicePosition, armPath, compareDepth, monitorMath, monitorShift } from "./monitor";
 
@@ -12,7 +13,46 @@ let offset = { x: 0, y: 0, z: 0 };
 const canvas = get("armModel") as HTMLCanvasElement;
 let device = [0, 300, 60];
 let light = [255, 247, 232];
-let paint: ((position: number[], color: number[]) => void) | undefined;
+let paint: ReturnType<typeof import("./monitorModel").buildMonitor> | undefined;
+const motors = Array.from(document.querySelectorAll<HTMLButtonElement>("#jointList button"));
+const names = ["Base Swivel", "Shoulder Pitch", "Elbow Bend", "Wrist Tilt", "Screen Swivel"];
+let selected = -1;
+let start: number[] | undefined;
+let moving = false;
+
+function degrees(radians: number, signed = false) {
+  const value = Math.round(radians * 1800 / Math.PI) / 10;
+  return (signed && value > 0 ? "+" : "") + value.toFixed(1).replace("-", "−") + "°";
+}
+
+let nextMotorReading = 0;
+function drawArm() {
+  const pose = armPose(device);
+  if (!pose) return;
+  const initial = start && armPose(start);
+  const changes = pose.angles.map((a, i) => initial ? a - initial.angles[i] : 0);
+  paint?.(device, light, selected, moving ? changes : []);
+  if (moving && performance.now() < nextMotorReading) return;
+  nextMotorReading = moving ? performance.now() + 200 : 0;
+  const heading = !initial ? "Motor Angles" : moving ? "Turning" : "Last Move";
+  show("jointName", selected < 0 ? heading : names[selected] + "  " + degrees(pose.angles[selected]));
+  show("jointStatus", selected < 0 ? "Simulation" : heading);
+  motors.forEach((button, i) => {
+    const changed = Math.abs(changes[i]) >= Math.PI / 3600;
+    button.classList.toggle("changed", changed);
+    button.setAttribute("aria-pressed", String(selected === i));
+    const text = !initial ? degrees(pose.angles[i]) : changed ? degrees(changes[i], true) : "Held";
+    button.querySelector("span")!.textContent = text;
+  });
+}
+
+motors.forEach((button, i) => {
+  button.onclick = () => {
+    selected = selected === i ? -1 : i;
+    nextMotorReading = 0;
+    drawArm();
+  };
+});
 
 // Load WebGL only when Analysis is opened. Keep the sketches on older machines.
 const visible = new IntersectionObserver(async entries => {
@@ -21,9 +61,9 @@ const visible = new IntersectionObserver(async entries => {
   try {
     const { buildMonitor } = await import("./monitorModel");
     paint = buildMonitor(canvas);
-    canvas.hidden = get("angle").hidden = false;
+    canvas.hidden = get("angle").hidden = get("motors").hidden = false;
     get("monitorView").setAttribute("hidden", "");
-    paint(device, light);
+    drawArm();
   } catch (error) {
     console.warn("3D view unavailable", error);
   }
@@ -78,12 +118,19 @@ export function updateMonitor(s: Snapshot, refresh: boolean) {
   last = s;
   if (refresh) showDistance();
   const position = monitorShift(s);
-  const next = devicePosition(s)?.position ?? device;
+  const current = devicePosition(s);
+  const next = current?.position ?? device;
+  const simulation = s.decision?.simulation;
+  const inMotion = !!current && simulation?.state === "candidate_ready" && !!simulation.target;
+  const origin = current ? simulation?.moveStart ?? (inMotion ? simulation?.screen : undefined) : start;
   const color = s.decision?.simulation?.rgb?.color_rgb ?? s.decision?.rgb?.color_rgb ?? [255, 247, 232];
-  if (next.some((v, i) => device[i] !== v) || color.some((v, i) => light[i] !== v)) {
+  if (moving !== inMotion || !!start !== !!origin || origin?.some((v,i) => start?.[i] !== v) ||
+      next.some((v, i) => device[i] !== v) || color.some((v, i) => light[i] !== v)) {
     device = next;
     light = color;
-    paint?.(device, light);
+    start = origin ?? undefined;
+    moving = inMotion;
+    drawArm();
   }
   get("monitorView").classList.toggle("held", !position);
   get("screenMath").hidden = !position;
@@ -119,7 +166,9 @@ export function resetMonitor() {
   last = { state: "off" };
   device = [0, 300, 60];
   light = [255, 247, 232];
-  paint?.(device, light);
+  start = undefined;
+  moving = false;
+  drawArm();
   offset = { x: 0, y: 0, z: 0 };
   draw();
   clearScale();

@@ -26,6 +26,7 @@ export interface Decision {
   desired: number[] | null;
   bounded: number[] | null;
   movingScreen?: number[];
+  moveStart?: number[];
   cooldown: number;
   limits: Record<string, number[]> | null;
   enabled: string[];
@@ -281,7 +282,8 @@ export function showFlow(s: Snapshot) {
     Math.abs(settled[j]) + " mm " + directions[j === 1 ? "y" : "z"][Number(settled[j] > 0)]);
   const resting = travel.length ? travel.join(", ") : "At Origin";
   const checking = !held && time >= .45;
-  const action = ready ? "Moving " + move : cooldown ? resting : checking ? "Checking " + name : resting;
+  const action = d.reason === "head_side_offset" ? "Held for Side Lean"
+    : ready ? "Moving " + move : cooldown ? resting : checking ? "Checking " + name : resting;
   const noteText = d.reason === "near_threshold" ? "Near the cutoff. The timer has paused."
     : held && depthBlocked && d.reason === "within_band_or_axis_not_permitted" ? "A lean keeps the screen at its current depth."
     : held ? why : ready ? path : timer;

@@ -347,9 +347,9 @@ class DecisionLogic:
         calculation["axis_scores"] = scores
         permitted, reason = self.postureAxes(calculation, scores)
         grace = self.calibration.get("qualification_grace_s", 0) if observation["source_kind"] == "software" else 0
+        if reason in (None, "within_band_or_axis_not_permitted") and self.pauseNearThreshold(calculation, timestamp, grace):
+            return result("qualifying", "near_threshold")
         if reason:
-            if reason == "within_band_or_axis_not_permitted" and self.pauseNearThreshold(calculation, timestamp, grace):
-                return result("qualifying", "near_threshold")
             return result("hold", reason)
         if self.qualification_paused_at is not None:
             pause = timestamp - self.qualification_paused_at
@@ -373,9 +373,10 @@ class DecisionLogic:
             self.resetCandidate()
         axis = chooseAxis(scores, permitted)
         if self.direction and self.direction[0] in permitted:
-            # Keep a fixed target. During a webcam check, ignore near ties.
-            current = self.direction[0]
-            if self.candidate is not None or (grace and scores[axis] - scores[current] < .25):
+            # A noisy distance estimate must not restart a valid webcam height check.
+            current, positive = self.direction
+            sameDirection = (calculation["error_xyz_mm"]["xyz".index(current)] > 0) == positive
+            if self.candidate is not None or (grace and sameDirection):
                 axis = current
         index = "xyz".index(axis)
         waiting = self.qualificationStatus(axis, calculation, timestamp)
