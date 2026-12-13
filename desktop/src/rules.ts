@@ -46,7 +46,7 @@ export function showRules(d: Decision|null) {
     set(cells[2],status==="pass" ? "Pass" : status==="fail" ? "Adjust" : "—");
     cells[2].dataset.result=status ?? "unknown";
   }
-  set(get("placementStatus"),measured ? passed+" of "+measured+" Passed" : "No Desk Data");
+  set(get("placementStatus"),measured ? "Simulation ("+passed+" of "+measured+" Passed)" : "No Desk Data");
   for (const [i,{id,name,button,cells}] of axes.entries()) {
     const score = d?.scores?.[id];
     const limits = d?.limits?.[id];

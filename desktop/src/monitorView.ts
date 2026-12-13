@@ -1,12 +1,10 @@
 import type { Snapshot } from "./hub";
-import { armPath, compareDepth, eyePosition, monitorShift } from "./monitor";
+import { armPath, compareDepth, monitorShift } from "./monitor";
 
 const get = (id: string) => document.getElementById(id)!;
-const recenter = get("centerMonitor") as HTMLButtonElement;
 const input = get("knownDistance") as HTMLInputElement;
 const setScale = get("setScale") as HTMLButtonElement;
 const defaultNote = get("scaleNote").textContent!;
-let center: ReturnType<typeof eyePosition>;
 let last: Snapshot = { state: "off" };
 let scale: number | undefined;
 let offset = { x: 0, y: 0, z: 0 };
@@ -42,24 +40,12 @@ function showDistance() {
 export function updateMonitor(s: Snapshot) {
   last = s;
   showDistance();
-  const eyes = eyePosition(s);
-  recenter.disabled = !eyes;
-  get("monitorView").classList.toggle("held", !eyes);
-  get("monitorView").setAttribute("aria-label", !eyes ? "Simulation paused until both eyes and the nose are visible" : "Monitor follows your eyes in front and side views");
-  if (!eyes) return;
-  center ??= eyes;
-  const target = monitorShift(center, eyes);
-  for (const axis of ["x", "y", "z"] as const) {
-    offset[axis] += (target[axis] - offset[axis]) * 0.28;
-  }
+  const position = monitorShift(s);
+  get("monitorView").classList.toggle("held", !position);
+  if (!position) return;
+  offset = position;
   draw();
 }
-
-recenter.onclick = () => {
-  center = eyePosition(last);
-  offset = { x: 0, y: 0, z: 0 };
-  draw();
-};
 
 get("distanceSetup").onsubmit = event => {
   event.preventDefault();
@@ -80,7 +66,6 @@ function clearScale() {
 get("resetScale").onclick = clearScale;
 export function resetMonitor() {
   last = { state: "off" };
-  center = undefined;
   offset = { x: 0, y: 0, z: 0 };
   draw();
   clearScale();

@@ -242,7 +242,7 @@ function render(snapshot: Snapshot, decoded?: HTMLImageElement) {
   showReading(snapshot);
   updateGuide(snapshot);
   showTracking(snapshot, hasDepth);
-  showFlow(snapshot, hasDepth);
+  showFlow(snapshot);
   document.querySelector<HTMLButtonElement>("#skip")!.disabled = busy;
 }
 

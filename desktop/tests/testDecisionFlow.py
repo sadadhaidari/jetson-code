@@ -8,6 +8,7 @@ root = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(root), str(root / "jetson")]
 
 from decisionFlow import CameraFlow
+from monitorSimulation import MonitorSimulation
 from poseFixtures import MonitorDemo, demoDecision, demoEngine, landmarks, seatedPose
 
 
@@ -85,12 +86,13 @@ class FlowTests(unittest.TestCase):
         for frame in range(100):
             trace = monitor.update(landmarks(0), frame, frame / 30)
         self.assertIsNotNone(trace["target"])
+        before = monitor.position
         broken = landmarks(0)
         del broken["right_eye"]
         trace = monitor.update(broken, 100, 100 / 30)
         self.assertIsNone(monitor.target)
         self.assertIsNone(monitor.logic.completed_at)
-        self.assertEqual(trace["screen"], [0, 300, 60])
+        self.assertEqual(trace["screen"], before)
 
     def testMissingEyeStopsProposal(self):
         engine = demoEngine()
@@ -119,6 +121,119 @@ class FlowTests(unittest.TestCase):
         self.assertEqual(flow.update(data, "adjust")["rgb"]["signal"], "reminder")
         data.update(frame=5, ageMs=530)
         self.assertEqual(flow.update(data)["state"], "hold")
+
+
+class CameraSimulationTests(unittest.TestCase):
+    def setUp(self):
+        self.monitor = MonitorSimulation()
+        self.frame = 0
+        self.scan = 1
+        for _ in range(8):
+            self.assertIsNone(self.step(scanning=True))
+        self.assertEqual(self.step()["state"], "hold")
+
+    def step(self, height=0, depth=0, lean=0, side=0, scanning=False, lost=False, age=0, stereo=False,
+             posture="aligned"):
+        self.frame += 1
+        points = {}
+        for name, (x, y, z) in seatedPose("neutral").items():
+            shoulder = "shoulder" in name
+            scale = 650 / (650 + depth + (0 if shoulder else lean))
+            x = (x - 40 + (0 if shoulder else side)) * scale
+            y = (y + 135 - height) * scale
+            key, _, suffix = name.partition("_")
+            points[key + suffix.title()] = {
+                "x": .5 + x / 640, "y": .5 + y / 360, "confidence": .98,
+                "valid": stereo, "xyzMm": [x, y, z + depth] if stereo else None,
+            }
+        report = {"points": {} if lost else points, "paired": stereo, "ageMs": age,
+                  "distance": {"eyePixels": 64, "imageMm": 650}, "frame": self.frame}
+        status = {"capturing": scanning, "hasReference": not scanning, "posture": posture}
+        return self.monitor.update(report, (360, 640), status, self.scan, self.frame / 10, 0 if lost else self.frame)
+
+    def testWaitMoveThenCooldown(self):
+        for _ in range(25):
+            trace = self.step(height=45)
+            self.assertIsNone(trace["target"])
+            self.assertEqual(trace["screen"], [0, 300, 60])
+        self.assertEqual(trace["state"], "qualifying")
+        for _ in range(20):
+            trace = self.step(height=45)
+            if trace["target"]:
+                self.assertEqual(trace["axis"], "y")
+                self.assertGreaterEqual(trace["seconds"], 3)
+                self.assertIn("controller_transport_not_connected", trace["blockers"])
+        self.assertEqual(trace["state"], "hold")
+        self.assertAlmostEqual(trace["screen"][1], 300 + 45 * 63 / 64)
+        for _ in range(37):
+            trace = self.step()
+        self.assertEqual(trace["state"], "cooldown")
+        self.assertIsNone(trace["target"])
+
+    def testBodyTravelAndLean(self):
+        for _ in range(48):
+            trace = self.step(lean=-90)
+            self.assertIsNone(trace["target"])
+        self.assertEqual(trace["posture"], "forward_offset")
+        for _ in range(48):
+            trace = self.step(height=80, side=60)
+            self.assertIsNone(trace["target"])
+        self.assertEqual(trace["reason"], "head_side_offset")
+        for _ in range(48):
+            trace = self.step(depth=125)
+        self.assertEqual(trace["reason"], "travel_limit_reached")
+        self.assertEqual(trace["screen"], [0, 300, 110])
+
+    def testLostDuringTravel(self):
+        for _ in range(38):
+            trace = self.step(height=70)
+        position = trace["movingScreen"]
+        self.assertGreater(position[1], 300)
+        self.assertLess(position[1], trace["target"][1])
+        self.assertEqual(self.step(lost=True)["screen"], position)
+        for _ in range(26):
+            trace = self.step(height=70)
+            self.assertEqual(trace["screen"], position)
+            self.assertIsNone(trace["target"])
+        self.monitor.pause()
+        self.assertEqual(self.step(height=120)["seconds"], 0)
+        self.assertEqual(self.step(height=70, age=550)["reason"], "stale_input")
+
+    def testRejectedPostureAndReversal(self):
+        for _ in range(40):
+            trace = self.step(height=75, posture="unavailable")
+            self.assertEqual(trace["state"], "hold")
+        self.assertEqual(self.step(height=75)["seconds"], 0)
+        for _ in range(22):
+            self.step(height=75)
+        for _ in range(25):
+            self.assertIsNone(self.step(height=-45)["target"])
+        for _ in range(10):
+            trace = self.step(height=-45)
+        target = trace["target"]
+        self.assertLess(target[1], 300)
+        for _ in range(4):
+            self.assertEqual(self.step(height=-80)["target"], target)
+
+    def testRestartedScanDropsEarlierSamples(self):
+        self.monitor.pause()
+        self.scan += 1
+        for _ in range(15):
+            self.step(scanning=True)
+        self.step(scanning=True, lost=True)
+        for _ in range(8):
+            self.step(scanning=True, height=85)
+        self.assertEqual(self.step(height=85)["state"], "hold")
+
+    def testNewScanAndMissingDepth(self):
+        self.monitor.pause()
+        self.scan += 1
+        for _ in range(8):
+            self.step(scanning=True, stereo=True, height=50)
+        trace = self.step(stereo=True, height=50)
+        self.assertEqual(trace["basis"], "stereo")
+        self.assertEqual(trace["state"], "hold")
+        self.assertEqual(self.step()["reason"], "person_not_tracked")
 
 
 if __name__ == "__main__":

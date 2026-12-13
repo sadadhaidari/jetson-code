@@ -60,9 +60,9 @@
           <section id="result" hidden>
             <div class="row monitorHeading">
               <h2>Monitor Simulation</h2>
-              <button class="link" id="centerMonitor">Recenter</button>
+              <span id="simulationBasis">Motors Off</span>
             </div>
-            <svg id="monitorView" viewBox="0 0 520 142" role="img" aria-label="Front and side views of the monitor following your eye position">
+            <svg id="monitorView" viewBox="0 0 520 142" role="img" aria-label="Front and side views of the simulated screen position">
               <g class="guides">
                 <path d="M4 124H250 M270 124H516 M260 10V134"/>
                 <path stroke-dasharray="3 4" d="M126 4V124 M4 61H250 M280 61H506"/>
@@ -130,7 +130,7 @@
             <div class="row"><p id="scoreNote"></p><button class="link" id="scoreSetup" data-go="calibration" hidden>Calibrate</button></div>
           </section>
             <section id="flow" class="panel" role="tabpanel" aria-labelledby="tab-flow" tabindex="0" aria-label="Decision Tree" hidden>
-            <div class="row flowHead"><h2>Decision Tree</h2><span id="flowSource"></span><span id="flowFrame"></span>
+            <div class="row flowHead"><h2>Decision Tree</h2><span id="flowSource"></span><select id="flowChoice" aria-label="Decision Tree" hidden><option>Monitor</option><option>Posture</option></select><span id="flowFrame"></span>
               <button class="link" id="runPath" data-tip="Highlight the current route from input to output.">Trace Path</button>
             </div>
             <div id="flowMap">

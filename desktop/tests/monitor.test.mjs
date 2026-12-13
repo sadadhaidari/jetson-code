@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { armPath, compareDepth, eyePosition, monitorShift } from "../src/monitor.ts";
+import { armPath, compareDepth, monitorShift } from "../src/monitor.ts";
 
 const sample = {
   state: "live",
@@ -17,15 +17,27 @@ test("image scale remains independent of stereo", () => {
   assert.deepEqual(compareDepth(undefined), {image: null, stereo: null, difference: null});
 });
 
-test("monitor mirrors the preview, rejects small changes and holds on missing input", () => {
-  const start = eyePosition(sample);
-  assert.equal(start.x, .5);
-  assert.deepEqual(monitorShift(start, {...start, x:.501, y:.251}), {x:0,y:0,z:0});
-  const shift = monitorShift(start, {x:.6,y:.15,span:72});
-  assert.ok(shift.x > 0 && shift.y < 0 && shift.z > 0);
-  for (const state of ["paused","off","waiting"]) assert.equal(eyePosition({...sample,state}), undefined);
-  assert.equal(eyePosition({...sample,anchors:{...sample.anchors,people:2}}), undefined);
-  assert.equal(eyePosition({...sample,tracking:{}}), undefined);
+test("only a matched screen decision moves the drawing", () => {
+  const home = [0,300,60];
+  const simulation = {frame:7,home,screen:home,target:[0,370,60],movingScreen:[0,350,60]};
+  const frame = {...sample,tracking:{frame:7},decision:{simulation}};
+  assert.equal(monitorShift(sample), undefined);
+  for (const state of ["hold","qualifying","cooldown"]) {
+    simulation.state = state;
+    assert.deepEqual(monitorShift(frame), {x:0,y:0,z:0});
+  }
+  simulation.state = "candidate_ready";
+  assert.deepEqual(monitorShift(frame), {x:0,y:-900/115,z:0});
+  assert.equal(monitorShift({...frame, state:"paused"}), undefined);
+  assert.equal(monitorShift({...frame, capturing:true}), undefined);
+  assert.equal(monitorShift({...frame, tracking:{frame:8}}), undefined);
+  simulation.state = "hold";
+  simulation.screen = [0,350,110];
+  assert.deepEqual(monitorShift(frame), {x:0,y:-900/115,z:-30});
+  simulation.screen = [0,420,60];
+  const high = monitorShift(frame).y;
+  simulation.screen = [0,480,60];
+  assert.ok(monitorShift(frame).y < high);
 });
 
 test("both monitor arm links stay the same length across the range", () => {

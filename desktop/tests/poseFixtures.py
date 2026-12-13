@@ -4,7 +4,7 @@ from math import cos, radians, sin
 
 from decision.example import CALIBRATION, DEVICE, makeExamplePacket
 from decision.logic import DecisionLogic
-from decision.ergonomics import checkScreenPlacement
+from monitorSimulation import VirtualScreen
 from decision.posture import measurePosture
 from decisionFlow import decisionTrace
 from postureAssessment import PostureAssessment
@@ -86,43 +86,10 @@ def demoDecision(logic, points, frame, now, posture=None):
     return decisionTrace(logic, packet, now, posture)
 
 
-class MonitorDemo:
-    """Preview a fixed candidate for one second before updating the example device."""
-
+class MonitorDemo(VirtualScreen):
     def __init__(self):
-        self.logic = demoEngine()
-        self.target = None
-        self.started = 0
-        self.position = self.logic.device["screen_xyz_mm"]
-
-    def cancel(self):
-        # A change of pose stops the preview at its last visible position.
-        self.logic.device["screen_xyz_mm"] = list(self.position)
-        self.logic.device["screen_top_xyz_mm"] = self.topEdge()
-        self.target = None
-        self.logic.resetCandidate()
-
-    def topEdge(self):
-        x, y, z = self.position
-        return [x, y + 150, z]
+        super().__init__(demoEngine())
 
     def update(self, points, frame, now, posture=None):
-        result = demoDecision(self.logic, points, frame, now, posture)
-        target = result["target"]
-        if target != self.target:
-            self.target = target
-            self.started = now
-        if target is None:
-            self.position = result["screen"]
-            return result
-        progress = min(1, now - self.started)
-        ease = progress * progress * (3 - 2 * progress)
-        self.position = [a + (b - a) * ease for a, b in zip(result["screen"], target)]
-        result["movingScreen"] = self.position
-        result["progress"] = progress
-        preview = dict(self.logic.device, screen_xyz_mm=self.position, screen_top_xyz_mm=self.topEdge())
-        result["placement"] = checkScreenPlacement(result["viewing"], preview, result["bands"]["x"])["checks"]
-        if progress == 1:
-            self.logic.completed_at = now
-            self.cancel()
-        return result
+        trace = demoDecision(self.logic, points, frame, now, posture)
+        return self.advance(trace, now)

@@ -27,7 +27,9 @@
 #inspector .row:has(#cooldown:empty),#inspector #logPanel .flowHead { display:none; }
 #placement p,#scoreNote,#motorNote,#timerRule { font-size:.82rem; color:var(--sub); }
 .flowHead { flex-wrap:wrap; }
-#flowSource { margin-right:auto; }
+#flowSource,#flowChoice { margin-right:auto; }
+#flowChoice { width:auto; font-size:inherit; }
+#simulationBasis { font-size:.8rem; color:var(--sub); }
 #runPath,#follow,#scoreSetup { color:var(--blue); }
 #flowMap {
   position:relative; display:grid; grid-template-columns:1fr 1fr;

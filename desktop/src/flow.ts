@@ -5,6 +5,9 @@ import { tracePath, showTip, pulse } from "./tree";
 
 type Axis = "x" | "y" | "z";
 export interface Decision {
+  simulation?: Decision | null;
+  home?: number[];
+  basis?: "image" | "stereo";
   frame: number;
   state: "hold" | "qualifying" | "cooldown" | "candidate_ready";
   reason: string;
@@ -80,7 +83,7 @@ function explain() {
   label(get("explainTitle"), node ? node.querySelector("b")!.textContent! : "Why");
   label(get("why"), node ? node.dataset.tip! : explanation);
   get("follow").hidden = !node;
-  get("why").parentElement!.hidden = !node && get("flowMap").classList.contains("posturePath");
+  get("why").parentElement!.hidden = !node;
 }
 function inspect(id: string) {
   if (inspected) get(inspected).removeAttribute("aria-pressed");
@@ -128,9 +131,9 @@ function screen(action: string, reason: string) {
   label(get("motionDetail"), reason);
 }
 
-function showPosture(s: Snapshot, hasDepth: boolean) {
+function showMeasurements(s: Snapshot) {
   const pose = webcamPose(s);
-  const { stage, count, verdict } = pose;
+  const { stage } = pose;
   const format = (value: number | null | undefined, unit: string) =>
     value == null ? "—" : Number(value.toFixed(1)) + unit;
   label(get("readingBasis"), s.hasReference ? "From Reference" : "Live Measurements");
@@ -141,6 +144,11 @@ function showPosture(s: Snapshot, hasDepth: boolean) {
   label(get("liveRoll"), format(pose.roll, "°"));
   label(get("liveShoulders"), format(pose.shoulders, "°"));
 
+  return pose;
+}
+
+function showPosture(s: Snapshot, pose: ReturnType<typeof webcamPose>) {
+  const { stage, count, verdict } = pose;
   const people = s.anchors?.people ?? 0;
   const status = { starting: "Connecting", waiting: "Waiting", paused: "Paused", live: "Hold", failed: "Unavailable", off: "Off" }[s.state];
   const reference = s.capturing ? (s.progress ?? 0) + "%" : s.hasReference ? "Saved" : s.ready ? "Ready to Scan" : "—";
@@ -178,8 +186,6 @@ function showPosture(s: Snapshot, hasDepth: boolean) {
     proposal: "An active check lasting five seconds triggers a posture reminder.",
   };
   for (const id in tips) get(id).dataset.tip = tips[id];
-  const lock = !hasDepth ? "Depth needed at all five points" : "Desk setup required";
-  screen("Motors Off", stage < 0 ? status : stage < 2 ? missing : lock);
   if (stage >= 0) note("Posture", stage < 2 ? missing : check && s.readings?.cause ? check.name + " (" + feedback + ")" : feedback);
   tracePath(pose.outcome === "wait" ? 4 : pose.lastStep, pose.outcome);
   explain();
@@ -189,16 +195,23 @@ function setInput(postureOnly: boolean) {
 
   const names = postureOnly
     ? ["YOLO", "Landmarks", "Reference", "Posture Change", "Limit Check", "Time Since Trigger", "Waiting", "Good Posture", "Adjust Posture"]
-    : ["Camera Input", "User & Desk", "Screen Error", "Posture Check", "Axis Selection", "Timing Check", "Hold", "Wait", "Move"];
+    : ["Camera Input", "Virtual Desk", "Screen Error", "Posture Check", "Axis Selection", "Timing Check", "Hold", "Wait", "Move"];
   ["sense","verify","position","postureGate","axis","timing","hold","wait","proposal"].forEach((id, index) =>
     label(get(id).querySelector("b")!, names[index]));
   get("flowMap").classList.toggle("posturePath", postureOnly);
 }
 
-export function showFlow(s: Snapshot, hasDepth: boolean) {
-  const d = s.state === "live" && !s.capturing ? s.decision ?? null : null;
-  const postureOnly = !hasDepth || !d?.screen || !d?.viewing;
-  const input = postureOnly ? "Posture" : "Screen Movement";
+const choice = get("flowChoice") as HTMLSelectElement;
+
+export function showFlow(s: Snapshot) {
+  const pose = showMeasurements(s);
+  const live = s.state === "live" && !s.capturing ? s.decision : null;
+  const simulation = live?.simulation;
+  const d = simulation && simulation.frame === s.tracking?.frame ? simulation : null;
+  choice.hidden = !d;
+  if (s.state === "off") choice.selectedIndex = 0;
+  const postureOnly = !d || choice.value === "Posture";
+  const input = postureOnly ? "Posture" : "Monitor";
   if (s.state === "off" || source !== input) {
     if (previous) history.replaceChildren();
     if (source !== input) {
@@ -208,16 +221,26 @@ export function showFlow(s: Snapshot, hasDepth: boolean) {
     source = input;
     previous = "";
   }
+  get("flowSource").hidden = !!d;
   label(get("flowSource"), input);
-  label(get("flowFrame"), d ? "Frame " + d.frame : "");
+  label(get("flowFrame"), live ? "Frame " + live.frame : "");
   showRules(d);
-  showLight(d, s);
-  if (postureOnly) return showPosture(s, hasDepth);
+  showLight(d ?? live ?? null, s);
+  const basis = d?.basis === "stereo" ? "OAK-D" : "Image Estimate";
+  label(get("simulationBasis"), d ? basis + " / Motors Off" : "Motors Off");
+  if (!d) {
+    const reason = s.state === "paused" ? "Paused" : s.state !== "live" ? "Waiting for Camera"
+      : s.capturing ? "Scanning" : !s.hasReference ? "Run Quick Scan" : "Check Reference";
+    screen("Screen Held", reason);
+    return showPosture(s, pose);
+  }
   const count = Object.keys(s.tracking?.points ?? {}).length;
   const tips: Record<string,string> = {
     sense:
       "YOLO needs both eyes, the nose and both shoulders. Frames expire after 500 ms. OAK-D also needs color and depth within 5 ms.",
-    verify: "The user must match the saved reference. The camera and screen need a shared desk coordinate system. Otherwise, hold.",
+    verify: "Quick Scan sets the starting position on a virtual desk. " + (d.basis === "image"
+      ? "Eye and shoulder spacing estimate distance. A turned face can pause the estimate."
+      : "All five points need paired stereo depth."),
     position: "Subtract the screen center from the desired center. Positive height moves up. Positive depth moves toward the user.",
     postureGate: "A side lean blocks every axis. A forward or backward lean blocks depth. The six posture grades use a separate five-second timer.",
     axis: "Check head position, enabled axes and travel. Choose the highest permitted score above 1. Height wins a tie.",
@@ -226,75 +249,65 @@ export function showFlow(s: Snapshot, hasDepth: boolean) {
     wait: "Keep the screen still while the timer runs. A change of direction restarts the check.",
     proposal: "The selected axis has a proposed target. Motor output is off.",
   };
-  let stage = -1;
-  let outcome = "";
-  let progress = 0;
-  if (!d) {
-    const status = s.capturing ? "Calibrating" : s.state === "paused" ? "Paused" :
-      s.state === "failed" || s.state === "off" ? "Preview Off" : "Waiting for Input";
-    label(get("position").querySelector("b")!,"Screen Error");
-    history.dataset.empty = status;
-    for (const id in tips) detail(id,id === "sense" ? status : "—");
-    label(get("flowStatus"),status);
-    screen("Screen Held", status);
-    explanation = "A fresh frame is required before the device can respond.";
-  } else {
-    const axis = d.axis;
-    const name = axis ? axes[axis] : "";
-    const ready = d.state === "candidate_ready";
-    const held = d.state === "hold";
-    const cooldown = d.state === "cooldown";
-    outcome = held ? "hold" : ready ? "proposal" : "wait";
-    const early = ["person_not_tracked","stale_input","stale_capture","duplicate_or_out_of_order"].includes(d.reason);
-    stage = !held ? 5 : early ? 0 : d.reason === "head_side_offset" ? 3 : d.scores ? 4 : d.error ? 2 : 1;
-    const i = axis ? "xyz".indexOf(axis) : 0;
-    const score = axis && d.scores ? d.scores[axis].toFixed(2) + "×" : "";
-    const goal = d.target ?? d.bounded;
-    const delta = goal && d.screen ? goal[i] - d.screen[i] : 0;
-    const move = axis ? Math.round(Math.abs(delta)) + " mm " + directions[axis][Number(delta>0)] : "No Movement";
-    const target = axis && goal ? name + " to " + Math.round(goal[i]) + " mm" : "";
-    const limited = axis && d.bounded && d.desired && d.bounded[i] !== d.desired[i];
-    const path = axis && d.screen && goal ? Math.round(d.screen[i]) + " → " + Math.round(goal[i]) + " mm" : "—";
-    const time = Math.min(3,d.seconds ?? 0);
-    progress = cooldown ? 1 - d.cooldown / 5 : time / 3;
-    const timer = cooldown ? d.cooldown.toFixed(1) + " s left" : (Math.floor(time*10)/10).toFixed(1) + " / 3.0 s";
-    const why = reasons[d.reason] ?? d.reason.replaceAll("_"," ");
-    const blocked = d.reason === "head_side_offset" ? "Side Lean" : d.reason === "travel_limit_reached" ? "Travel Limit" :
-      d.reason === "within_band_or_axis_not_permitted" ? "No Eligible Axis" : stage === 0 ? "Check Input" : "Setup Required";
-    detail("sense",count + " of 5 Points");
-    detail("verify",stage < 1 ? "—" : stage === 1 ? "Unconfirmed" : "Confirmed");
-    label(get("position").querySelector("b")!,ready ? "Initial Error" : "Screen Error");
-    detail("position",d.error ? "Y " + Math.round(d.error[1]) + "   Z " + Math.round(d.error[2]) + " mm" : "—");
-    const depthBlocked = d.posture==="forward_offset" || d.posture==="backward_offset";
-    detail("postureGate",stage<3 ? "—" : d.posture==="side_offset" ? "All Axes Blocked" : depthBlocked ? "Depth Blocked" : "Within Reference");
-    detail("axis",axis ? name + " " + score : stage >= 4 ? "None Allowed" : "—");
-    detail("timing",stage === 5 ? timer : "—");
-    detail("hold",held ? blocked : "If Blocked");
-    detail("wait",outcome === "wait" ? cooldown ? "Cooldown" : "Checking " + name : "If Pending");
-    detail("proposal",ready ? move + " Total" : "If Qualified");
-    explanation = held ? why : ready ? "The direction held for 3 seconds. Proposed move of " + move.toLowerCase() + "." :
-      cooldown ? "The last move finished less than 5 seconds ago. This score does not exceed 2×." :
-      name + " scored " + score + ". If the direction holds for 3 seconds, the screen can move " + move.toLowerCase() + ".";
-    if (limited && d.error) {
-      explanation = "The " + name.toLowerCase() + (ready ? " error started at " : " error is ") + Math.round(Math.abs(d.error[i])) +
-        " mm. Travel ends at " + Math.round(goal![i]) + " mm, so the screen can move " + move.toLowerCase() +
-        (ready ? "." : " after the timer clears.");
-    }
-    const side = d.offset?.head_side_mm;
-    const forward = d.offset?.head_forward_mm;
-    if (held && d.reason === "head_side_offset" && side != null && d.sideLimit != null) {
-      explanation = "Side shift is " + Math.abs(side).toFixed(1) + " mm. Beyond " + d.sideLimit + " mm, all movement stops.";
-    }
-    if (held && d.reason === "within_band_or_axis_not_permitted" && depthBlocked && forward != null && d.leanLimit != null) {
-      explanation = "Lean is " + Math.abs(forward).toFixed(1) + " mm. Beyond " + d.leanLimit + " mm, depth stays fixed. No other axis qualifies.";
-    }
-    if (d.error) tips.position += " Side error is " + Math.round(d.error[0]) + " mm.";
-    if (held) tips.hold = explanation;
-    if (axis) tips.axis += " " + name + " scored " + score + ".";
-    screen(held ? "Screen Held" : ready ? "Proposed Move" : "Waiting " + timer,
-      held ? blocked : move + " (" + path + ")");
-    note(held ? "Hold" : ready ? "Move" : "Wait",held ? blocked : ready ? target : cooldown ? "Cooldown" : "Checking " + name);
+  const axis = d.axis;
+  const name = axis ? axes[axis] : "";
+  const ready = d.state === "candidate_ready";
+  const held = d.state === "hold";
+  const cooldown = d.state === "cooldown";
+  const outcome = held ? "hold" : ready ? "proposal" : "wait";
+  const early = ["person_not_tracked","stale_input","stale_capture","duplicate_or_out_of_order"].includes(d.reason);
+  const stage = !held ? 5 : early ? 0 : d.reason === "head_side_offset" ? 3 : d.scores ? 4 : d.error ? 2 : 1;
+  const i = axis ? "xyz".indexOf(axis) : 0;
+  const score = axis && d.scores ? d.scores[axis].toFixed(2) + "×" : "";
+  const goal = d.target ?? d.bounded;
+  const delta = goal && d.screen ? goal[i] - d.screen[i] : 0;
+  const move = axis ? Math.round(Math.abs(delta)) + " mm " + directions[axis][Number(delta>0)] : "No Movement";
+  const target = axis && goal ? name + " to " + Math.round(goal[i]) + " mm" : "";
+  const limited = axis && d.bounded && d.desired && d.bounded[i] !== d.desired[i];
+  const path = axis && d.screen && goal ? Math.round(d.screen[i]) + " → " + Math.round(goal[i]) + " mm" : "—";
+  const time = Math.min(3,d.seconds ?? 0);
+  const progress = cooldown ? 1 - d.cooldown / 5 : time / 3;
+  const timer = cooldown ? d.cooldown.toFixed(1) + " s left" : (Math.floor(time*10)/10).toFixed(1) + " / 3.0 s";
+  const why = reasons[d.reason] ?? d.reason.replaceAll("_"," ");
+  const blocked = d.reason === "head_side_offset" ? "Side Lean" : d.reason === "travel_limit_reached" ? "Travel Limit" :
+    d.reason === "within_band_or_axis_not_permitted" ? "No Eligible Axis" : stage === 0 ? "Check Input" : "Setup Required";
+  const depthBlocked = d.posture==="forward_offset" || d.posture==="backward_offset";
+  const holdReason = stage === 0 && s.posture === "unavailable" ? "Tracking Lost"
+    : stage === 0 && count === 5 ? d.basis === "image" ? "Face the Camera" : "Depth Missing"
+    : blocked === "No Eligible Axis" ? depthBlocked ? "Depth Blocked" : "In Range" : blocked;
+  screen(held ? "Screen Held" : ready ? "Moving" : cooldown ? "Cooldown" : "Checking " + name,
+    held ? holdReason : ready ? move + " (" + path + ")" : timer);
+  if (postureOnly) return showPosture(s, pose);
+  detail("sense",count + " of 5 Points");
+  detail("verify",basis);
+  label(get("position").querySelector("b")!,ready ? "Initial Error" : "Screen Error");
+  detail("position",d.error ? "Y " + Math.round(d.error[1]) + "   Z " + Math.round(d.error[2]) + " mm" : "—");
+  detail("postureGate",stage<3 ? "—" : d.posture==="side_offset" ? "All Axes Blocked" : depthBlocked ? "Depth Blocked" : "Within Reference");
+  detail("axis",axis ? name + " " + score : stage >= 4 ? "None Allowed" : "—");
+  detail("timing",stage === 5 ? timer : "—");
+  detail("hold",held ? holdReason : "If Blocked");
+  detail("wait",outcome === "wait" ? cooldown ? "Cooldown" : "Checking " + name : "If Pending");
+  detail("proposal",ready ? move + " Total" : "If Qualified");
+  explanation = held ? why : ready ? "The direction held for 3 seconds. Proposed move of " + move.toLowerCase() + "." :
+    cooldown ? "The last move finished less than 5 seconds ago. This score does not exceed 2×." :
+    name + " scored " + score + ". If the direction holds for 3 seconds, the screen can move " + move.toLowerCase() + ".";
+  if (limited && d.error) {
+    explanation = "The " + name.toLowerCase() + (ready ? " error started at " : " error is ") + Math.round(Math.abs(d.error[i])) +
+      " mm. Travel ends at " + Math.round(goal![i]) + " mm, so the screen can move " + move.toLowerCase() +
+      (ready ? "." : " after the timer clears.");
   }
+  const side = d.offset?.head_side_mm;
+  const forward = d.offset?.head_forward_mm;
+  if (held && d.reason === "head_side_offset" && side != null && d.sideLimit != null) {
+    explanation = "Side shift is " + Math.abs(side).toFixed(1) + " mm. Beyond " + d.sideLimit + " mm, all movement stops.";
+  }
+  if (held && d.reason === "within_band_or_axis_not_permitted" && depthBlocked && forward != null && d.leanLimit != null) {
+    explanation = "Lean is " + Math.abs(forward).toFixed(1) + " mm. Beyond " + d.leanLimit + " mm, depth stays fixed. No other axis qualifies.";
+  }
+  if (d.error) tips.position += " Side error is " + Math.round(d.error[0]) + " mm.";
+  tips[outcome] = explanation;
+  if (axis) tips.axis += " " + name + " scored " + score + ".";
+  note(held ? "Hold" : ready ? "Move" : "Wait",held ? holdReason : ready ? target : cooldown ? "Cooldown" : "Checking " + name);
   for (const id in tips) get(id).dataset.tip = tips[id];
   get("timing").querySelector("i")!.style.transform = "scaleX(" + progress + ")";
   tracePath(stage,outcome);

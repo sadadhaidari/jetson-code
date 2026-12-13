@@ -151,7 +151,9 @@ def streamCamera(send, actions, closed, heartbeat, webcam=False):
     from tracking import Tracking
     try:
         from decisionFlow import CameraFlow
+        from monitorSimulation import MonitorSimulation
         flow = CameraFlow()
+        monitor = MonitorSimulation()
     except ImportError:
         flow = None
 
@@ -180,6 +182,8 @@ def streamCamera(send, actions, closed, heartbeat, webcam=False):
                 try:
                     action = actions.get_nowait()
                     session.apply(action, frame)
+                    if flow:
+                        monitor.pause()
                     if depthSession:
                         if action != "reference":
                             depthSession.apply(action)
@@ -226,11 +230,18 @@ def streamCamera(send, actions, closed, heartbeat, webcam=False):
             success, encoded = cv2.imencode(".jpg", image, [cv2.IMWRITE_JPEG_QUALITY, 75])
             if success:
                 status = cameraStatus(session, depthSession)
+                decision = None
+                if flow and report:
+                    decision = flow.update(report, status["posture"])
+                    scanFrames = len(session.posture.assessment.capture or [])
+                    decision["simulation"] = monitor.update(
+                        report, image.shape, status, session.referenceScan, monotonic(), scanFrames
+                    )
                 send({
                     **status,
                     "anchors": anchors,
                     "tracking": report,
-                    "decision": flow.update(report, status["posture"]) if flow and report else None,
+                    "decision": decision,
                     "jpeg": base64.b64encode(encoded).decode("ascii"),
                 })
 

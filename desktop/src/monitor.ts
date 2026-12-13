@@ -14,23 +14,21 @@ export function compareDepth(input: Distance | null | undefined, scale?: number)
   return { image, stereo, difference };
 }
 
-// Only the drawing uses these relative positions. The motor checks stay on the Jetson.
-export function eyePosition(s: Snapshot) {
-  const a = s.anchors;
-  const distance = s.tracking?.distance;
-  if (s.state !== "live" || a?.people !== 1 || !a.leftEye || !a.rightEye || !a.nose || !distance?.eyePixels) return;
-  const [x, y] = a.leftEye, [u, v] = a.rightEye;
-  return { x: 1 - (x + u) / 2, y: (y + v) / 2, span: distance.eyePixels };
-}
-
-type Eyes = NonNullable<ReturnType<typeof eyePosition>>;
-export function monitorShift(center: Eyes, eyes: Eyes) {
-  const move = (n: number, limit: number) =>
-    Math.sign(n) * Math.min(limit, Math.max(0, Math.abs(n) - 1.5));
+// The arm drawing uses only the device position reported by the decision loop.
+export function monitorShift(s: Snapshot) {
+  if (s.state !== "live" || s.capturing) return;
+  const d = s.decision?.simulation;
+  if (!d?.screen || !d.home || d.frame !== s.tracking?.frame) return;
+  const position = d.state === "candidate_ready" && d.target ? d.movingScreen : d.screen;
+  if (!position || position.length !== 3 || !position.every(Number.isFinite)) return;
+  const [x, y, z] = position;
+  // Compress large height changes so a second move still shows on the drawing.
+  const height = d.home[1] - y;
+  const clamp = (value: number, limit: number) => Math.max(-limit, Math.min(limit, value));
   return {
-    x: move((eyes.x - center.x) * 240, 56),
-    y: move((eyes.y - center.y) * 155, 18),
-    z: move((1 - center.span / eyes.span) * 120, 38),
+    x: clamp((x - d.home[0]) * .5, 56),
+    y: 18 * height / (65 + Math.abs(height)),
+    z: clamp((d.home[2] - z) * .6, 38),
   };
 }
 
