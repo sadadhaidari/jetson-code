@@ -4,9 +4,11 @@ from time import monotonic
 
 import depthai as dai
 
+from landmarks import maxPairGapMs
+
 
 imageSize = (640, 480)
-maxSyncMs = 5
+fps = 30
 
 
 def colorStream(pipeline):
@@ -14,7 +16,7 @@ def colorStream(pipeline):
     colorCamera.setBoardSocket(dai.CameraBoardSocket.CAM_A)
     colorCamera.setResolution(dai.ColorCameraProperties.SensorResolution.THE_1080_P)
     colorCamera.setPreviewSize(*imageSize)
-    colorCamera.setFps(30)
+    colorCamera.setFps(fps)
     colorCamera.setInterleaved(False)
     colorCamera.setColorOrder(dai.ColorCameraProperties.ColorOrder.BGR)
 
@@ -22,7 +24,6 @@ def colorStream(pipeline):
 
 
 def depthStream(pipeline, calibration):
-    fps = 30
     colorCamera = pipeline.create(dai.node.Camera)
     colorCamera.setBoardSocket(dai.CameraBoardSocket.CAM_A)
     colorCamera.setSize(*imageSize)
@@ -55,9 +56,10 @@ def depthStream(pipeline, calibration):
     colorCamera.video.link(resize.inputImage)
 
     sync = pipeline.create(dai.node.Sync)
-    sync.setSyncThreshold(timedelta(milliseconds=maxSyncMs))
+    # Group frames like the team camera. Check the tighter depth limit before using a pair.
+    sync.setSyncThreshold(timedelta(seconds=1 / (2 * fps)))
     resize.out.link(sync.inputs["rgb"])
-    stereo.depth.link(sync.inputs["depth"])
+    stereo.depth.link(sync.inputs["depth_aligned"])
     return sync.out
 
 
@@ -107,7 +109,7 @@ def pairGapMs(rgbPacket, depthPacket):
 
 
 def depthMatches(rgbPacket, depthPacket):
-    return pairGapMs(rgbPacket, depthPacket) <= maxSyncMs
+    return pairGapMs(rgbPacket, depthPacket) <= maxPairGapMs
 
 
 def captureAgeMs(rgbPacket):

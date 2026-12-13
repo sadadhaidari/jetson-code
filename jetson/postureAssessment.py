@@ -2,6 +2,7 @@
 
 from copy import deepcopy
 from statistics import median
+from landmarks import landmarkIndices
 from headGeometry import (
     isFiniteNumber,
     isVector,
@@ -10,7 +11,6 @@ from headGeometry import (
     vectorLength,
     unitVector,
     crossProduct,
-    landmarkIndices,
     measureHeadFeatures,
 )
 

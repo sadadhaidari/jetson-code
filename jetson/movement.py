@@ -5,16 +5,30 @@ from pathlib import Path
 
 import numpy as np
 
-from headGeometry import landmarkIndices
+from landmarks import modelPoints, teamIndices
 
 
-# YOLO order differs from Calum's original landmark indices (0, 2, 5, 11, 12).
-def cameraLabel(name):
-    first, _, second = name.partition("_")
-    return first + second.title()
+def movementRows(points):
+    """One row per point in the order expected by the movement model."""
+    if not all(points.get(name, {}).get("valid") for name in modelPoints):
+        return None
+    rows = np.array([[points[name][key] for key in ("x", "y", "depthMm", "confidence")]
+                     for name in modelPoints], dtype=np.float32)
+    if not np.isfinite(rows).all() or (rows[:, 2] <= 0).any():
+        return None
+    return rows
 
 
-modelPoints = tuple(cameraLabel(name) for name in landmarkIndices)
+def threadingInput(report):
+    """Return the (landmarks, timestampMs) pair consumed by the team worker."""
+    if not report["paired"]:
+        return None
+    rows = movementRows(report["points"])
+    if rows is None:
+        return None
+    landmarks = np.zeros((33, 4), dtype=np.float32)
+    landmarks[teamIndices] = rows
+    return landmarks, int(report["time"] * 1000)
 
 
 class MovementWindow:
@@ -38,13 +52,8 @@ class MovementWindow:
         if self.lastFrame is not None and (frame != self.lastFrame + 1
                 or not 0 < timestamp - self.times[-1] <= 0.1):
             self.reset()
-        if not np.isfinite(timestamp) or not all(points.get(key, {}).get("valid") for key in modelPoints):
-            self.reset()
-            return None
-
-        values = np.array([[points[key][field] for field in ("x", "y", "depthMm", "confidence")]
-                           for key in modelPoints], dtype=np.float32)
-        if not np.isfinite(values).all() or (values[:, 2] <= 0).any():
+        values = movementRows(points)
+        if values is None or not np.isfinite(timestamp):
             self.reset()
             return None
         face = values[:3, :3]
@@ -66,48 +75,36 @@ class MovementWindow:
 class Movement:
     """Run the existing checkpoint for comparison only. Never send a movement command."""
 
-    def __init__(self, folder):
-        import torch
-        from torch import nn
+    def __init__(self, window, predict):
+        self.window = window
+        self.predict = predict
+        self.score = None
 
-        class Transformer(nn.Module):
-            def __init__(self):
-                super().__init__()
-                self.input_projection = nn.Linear(38, 64)
-                self.pos_embedding = nn.Parameter(torch.zeros(1, 60, 64))
-                layer = nn.TransformerEncoderLayer(64, 4, 128, batch_first=True)
-                self.transformer = nn.TransformerEncoder(layer, 2)
-                self.classifier = nn.Linear(64, 2)
-
-            def forward(self, rows):
-                sequence = self.input_projection(rows) + self.pos_embedding
-                return self.classifier(self.transformer(sequence)[:, -1])
-
-        with np.load(folder / "displacement_normalization.npz") as data:
-            self.window = MovementWindow(data["mean"], data["std"])
-        self.model = Transformer()
-        weights = torch.load(folder / "movement_transformer.pth", map_location="cpu", weights_only=True)
-        self.model.load_state_dict(weights)
-        self.model.eval()
+    def reset(self):
+        self.window.reset()
         self.score = None
 
     def update(self, frame, timestamp, points):
-        import torch
         batch = self.window.add(frame, timestamp, points)
         if len(self.window.rows) < 60 or self.window.count % 5 == 0:
             self.score = None
         if batch is not None:
-            with torch.inference_mode():
-                logits = self.model(torch.from_numpy(batch))
-                value = torch.softmax(logits, dim=1)[0, 1].item()
-                if np.isfinite(value):
-                    self.score = {"probability": value, "frame": frame, "time": timestamp}
+            value = self.predict(batch)
+            if value is not None and 0 <= value <= 1:
+                self.score = {"probability": float(value), "frame": frame, "time": timestamp}
         return self.score
 
 
 def loadMovement():
     directory = Path(__file__).resolve().parent
-    for folder in [directory / "model", directory.parent / "senior-design-inter-disciplinary-posture" / "real_time_window_input"]:
-        if (folder / "movement_transformer.pth").is_file() and (folder / "displacement_normalization.npz").is_file():
-            return Movement(folder)
+    team = directory.parent / "senior-design-inter-disciplinary-posture" / "real_time_window_input"
+    for folder in (directory / "model", team):
+        weights = folder / "movement_transformer.pth"
+        scales = folder / "displacement_normalization.npz"
+        if weights.is_file() and scales.is_file():
+            from movementModel import loadPredictor
+
+            with np.load(scales) as data:
+                window = MovementWindow(data["mean"], data["std"])
+            return Movement(window, loadPredictor(weights))
     return None

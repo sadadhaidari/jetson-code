@@ -6,7 +6,7 @@ from pathlib import Path
 from time import monotonic
 
 from depthPosture import DepthPosture
-from headGeometry import landmarkIndices
+from landmarks import imageLandmarks
 from postureAssessment import PostureAssessment
 
 
@@ -86,12 +86,7 @@ class WebcamPosture(DepthPosture):
             self.readyAt = None
             return
         keypoints = result.keypoints.data[0].cpu().numpy()
-        points = {}
-        height, width = result.orig_shape
-        for name, index in landmarkIndices.items():
-            x, y, confidence = map(float, keypoints[index])
-            if 0.5 <= confidence <= 1 and 0 <= x < width and 0 <= y < height:
-                points[name] = [x, y, 0]
+        points = {name: [x, y, 0] for name, x, y, _ in imageLandmarks(keypoints, result.orig_shape)}
         view = {
             "source_session_id": "usb",
             "source_kind": "webcam",

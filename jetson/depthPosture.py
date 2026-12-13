@@ -2,7 +2,8 @@ from time import monotonic
 
 import numpy as np
 
-from headGeometry import landmarkIndices
+from depth import depthAt, depthPatch
+from landmarks import imageLandmarks
 from postureAssessment import PostureAssessment
 
 
@@ -14,19 +15,16 @@ def depthLandmarks(keypoints, depthMm, frameShape, intrinsics):
 
     frameHeight, frameWidth = frameShape
     fx, fy, cx, cy = intrinsics
-    for name, index in landmarkIndices.items():
-        x, y, confidence = map(float, keypoints[index])
-        if not (0.5 <= confidence <= 1 and 0 <= x < frameWidth and 0 <= y < frameHeight):
-            continue
-
-        column, row = int(x), int(y)
-        # Carley's radius of five pixels gives an 11 by 11 patch away from the edges.
-        patch = depthMm[max(0, row - 5) : row + 6, max(0, column - 5) : column + 6]
+    for name, x, y, _ in imageLandmarks(keypoints, frameShape):
+        u, v = x / frameWidth, y / frameHeight
+        patch = depthPatch(depthMm, u, v)
         valid = patch[patch > 0].astype(float)
         if valid.size <= patch.size / 2:
             continue
-
-        z = float(np.median(valid))
+        z = depthAt(depthMm, u, v)
+        if z is None or not np.isfinite(z) or z <= 0:
+            continue
+        z = float(z)
         points[name] = [(x - cx) * z / fx, (y - cy) * z / fy, z]
         quality[name] = {
             "mad_mm": float(np.median(np.abs(valid - z))),

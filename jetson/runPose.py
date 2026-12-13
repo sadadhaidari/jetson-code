@@ -94,7 +94,7 @@ def showOak(withDepth):
         posture = DepthPosture(intrinsics)
 
         def drawDepth(packet):
-            rgb, depth = packet["rgb"], packet["depth"]
+            rgb, depth = packet["rgb"], packet["depth_aligned"]
             result = findPose(poseModel, rgb.getCvFrame())
             depthMm = depth.getFrame() if depthMatches(rgb, depth) else None
             message = posture.checkPose(

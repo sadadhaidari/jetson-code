@@ -9,8 +9,7 @@ from decision.logic import DecisionLogic
 from decision.posture import measurePosture, midpoint
 from decision.ergonomics import checkScreenPlacement
 from decisionFlow import decisionTrace
-from headGeometry import landmarkIndices
-from movement import cameraLabel
+from landmarks import cameraLabel, landmarkIndices
 
 
 # Half the active height of a 27-inch, 16:9 panel, in millimeters.

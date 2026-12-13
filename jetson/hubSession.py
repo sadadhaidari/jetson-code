@@ -214,7 +214,7 @@ def streamCamera(send, actions, closed, heartbeat, webcam=False):
             if webcam:
                 image = packet
             else:
-                rgb, depth = packet["rgb"], packet["depth"]
+                rgb, depth = packet["rgb"], packet["depth_aligned"]
                 image = rgb.getCvFrame()
             anchors = report = None
             if not session.paused:

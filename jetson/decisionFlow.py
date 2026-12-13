@@ -5,7 +5,7 @@ from time import monotonic
 from decision.ergonomics import checkScreenPlacement
 from decision.packets import lightbar
 from decision.logic import DecisionLogic
-from headGeometry import landmarkIndices
+from landmarks import cameraLabel, landmarkIndices
 
 
 def decisionTrace(engine, packet, now, posture=None):
@@ -65,8 +65,7 @@ class CameraFlow:
         points = data["points"]
         landmarks = {}
         for name in landmarkIndices:
-            first, _, second = name.partition("_")
-            point = points.get(first + second.title())
+            point = points.get(cameraLabel(name))
             if point and point["valid"]:
                 landmarks[name] = {"xyz_mm": point["xyzMm"], "valid": True,
                                    "visibility": point["confidence"]}

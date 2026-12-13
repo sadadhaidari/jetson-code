@@ -3,35 +3,8 @@
 from math import hypot
 from time import monotonic
 
-from headGeometry import landmarkIndices
-from movement import cameraLabel, loadMovement, modelPoints
-
-
-def cameraPoints(result, posture, depthReady):
-    if result.keypoints is None or len(result.keypoints) != 1:
-        return {}
-    height, width = result.orig_shape
-    points = {}
-    rows = result.keypoints.data[0].cpu().numpy()
-    for name, index in landmarkIndices.items():
-        x, y, confidence = map(float, rows[index])
-        if not (0.5 <= confidence <= 1 and 0 <= x < width and 0 <= y < height):
-            continue
-        xyz = posture.points.get(name) if depthReady else None
-        quality = posture.quality.get(name) if xyz else None
-        valid = bool(quality and quality["valid_fraction"] > 0.5 and quality["mad_mm"] <= 30)
-        points[cameraLabel(name)] = {
-            "x": x / width,
-            "y": y / height,
-            "confidence": confidence,
-            "depthMm": xyz[2] if valid else None,
-            "xyzMm": xyz if valid else None,
-            "valid": valid,
-        }
-    # A pair of shoulders alone can be a chair or a lamp in a dark room.
-    if not any(name in points for name in ("nose", "leftEye", "rightEye")):
-        return {}
-    return points
+from landmarks import cameraPoints, maxPairGapMs, modelPoints
+from movement import loadMovement
 
 
 def eyeDistance(points, shape, intrinsics, paired):
@@ -88,15 +61,14 @@ class Tracking:
         self.frames = self.tracked = 0
         self.rates = {}
         if self.movement:
-            self.movement.window.reset()
-            self.movement.score = None
+            self.movement.reset()
 
     def report(self, result, posture, frame, timestamp, inferenceMs, gapMs=None, ageMs=None):
         now = monotonic()
         if self.webcam:
             ageMs = inferenceMs
         fresh = ageMs is not None and 0 <= ageMs <= 500 and 0 <= inferenceMs <= 500
-        paired = fresh and gapMs is not None and 0 <= gapMs <= 5
+        paired = not self.webcam and fresh and gapMs is not None and 0 <= gapMs <= maxPairGapMs
         points = cameraPoints(result, posture, paired) if fresh else {}
         good = all(key in points and (self.webcam or points[key]["valid"]) for key in modelPoints)
         if self.start is None:

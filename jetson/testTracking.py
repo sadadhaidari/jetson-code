@@ -4,10 +4,12 @@ from unittest.mock import Mock, patch
 
 import numpy as np
 
+from depth import depthAt
 from depthPosture import DepthPosture, depthLandmarks
 from hubSession import cameraAnchors
 from tracking import Tracking
-from movement import loadMovement, modelPoints, MovementWindow
+from landmarks import cameraPoints, modelPoints
+from movement import loadMovement, MovementWindow
 
 
 def sample(frame):
@@ -57,7 +59,6 @@ class TrackingTests(unittest.TestCase):
         self.assertEqual(webcam.report(result, posture, 5, 5, 10)["points"], {})
 
     def testShoulderOnlyDetectionDoesNotDrawAPerson(self):
-        from tracking import cameraPoints
         row = Mock()
         row.cpu.return_value.numpy.return_value = [[0, 0, 0]] * 5 + [[300, 230, .85], [268, 232, .88]]
         keys = Mock(data=[row])
@@ -311,6 +312,13 @@ class TrackingTests(unittest.TestCase):
         points["left_ear"] = points.pop("left_eye")
         self.assertEqual(check(245)["state"], "unavailable")
         self.assertFalse(engine.timers)
+
+    def testDepthAtCenterAndEdge(self):
+        rows = np.arange(1, 481, dtype=np.uint16)[:, None]
+        self.assertEqual(depthAt(rows, 0, .5), 241)
+        self.assertEqual(depthAt(rows, 0, 0), 3.5)
+        self.assertEqual(depthAt(rows, 0, 1, k=2), 479)
+        self.assertIsNone(depthAt(np.zeros_like(rows), 0, 0))
 
     def testPatch(self):
         depth = np.full((21, 21), 650, dtype=np.uint16)

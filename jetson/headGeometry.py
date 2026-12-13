@@ -1,15 +1,7 @@
 """measure head offsets and angles from eyes, nose and shoulders."""
 
 import math
-
-# Calum's input order. YOLO uses different indices for the same five points.
-landmarkIndices = {
-    "nose": 0,
-    "left_eye": 1,
-    "right_eye": 2,
-    "left_shoulder": 5,
-    "right_shoulder": 6,
-}
+from landmarks import landmarkIndices
 
 
 def isFiniteNumber(value):
