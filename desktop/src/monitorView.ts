@@ -36,7 +36,7 @@ function drawArm() {
   nextMotorReading = moving ? performance.now() + 200 : 0;
   const heading = !initial ? "Motor Angles" : moving ? "Turning" : "Last Move";
   show("jointName", selected < 0 ? heading : names[selected] + "  " + degrees(pose.angles[selected]));
-  show("jointStatus", selected < 0 ? "Simulation" : heading);
+  show("jointStatus", selected < 0 ? "" : heading);
   motors.forEach((button, i) => {
     const changed = Math.abs(changes[i]) >= Math.PI / 3600;
     button.classList.toggle("changed", changed);
@@ -68,7 +68,7 @@ const visible = new IntersectionObserver(async entries => {
     console.warn("3D view unavailable", error);
   }
 });
-visible.observe(get("result"));
+visible.observe(canvas.parentElement!);
 
 function distance(value: number | null) {
   return value == null ? "—" : (value / 10).toFixed(1) + " cm";

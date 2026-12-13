@@ -3,6 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { setHubVisibility } from "./hub";
 import "./style.css";
 import "./decisions.css";
+import "./workspace.css";
 
 interface DeviceStatus {
   connected: boolean;

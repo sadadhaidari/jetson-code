@@ -72,7 +72,6 @@ export function showRules(d: Decision|null) {
   set(get("timerRule"),"Hold one direction for 3 s. After a move, wait 5 s unless the selected score exceeds 2×.");
   const events = d?.rgb?.events ?? [];
   const reminder = events.map(key=>key === "alignment_reminder" ? "Side Alignment" : "Posture").join(", ");
-  set(get("motorNote"), (d?.reminderDelay ? "After "+d.reminderDelay+" s, a forward or side lean or side alignment error triggers a reminder. " : "") +
-    (reminder ? reminder+" reminder active. " : "") +
-    (d?.target ? "The controller and route are unverified. " : "") + "No motor commands are sent.");
+  set(get("motorNote"), reminder ? reminder+" reminder active." :
+    d?.target ? "Simulation only. The controller and route are unverified." : "");
 }

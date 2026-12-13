@@ -1,0 +1,215 @@
+/* Main window */
+body:not(.compact) { --side:0px; --gap:8px; padding-left:var(--side); }
+body:not(.compact) #lamp { margin-left:calc(-1 * var(--side)); }
+@media(min-width:67.01rem) {
+  body:not(.compact):has(#navigation:not([hidden])) { --side:11.75rem; }
+}
+#navigation {
+  position:fixed; top:3px; bottom:0; left:0; width:11.75rem; z-index:7;
+  display:flex; flex-direction:column; align-items:stretch; gap:2px;
+  background:var(--chrome); border-right:1px solid var(--line); padding:.6rem .45rem;
+  overflow:auto; overscroll-behavior:contain;
+}
+#navigation button {
+  position:relative; width:100%; min-height:2.4rem; justify-content:start; gap:.72rem;
+  background:transparent; border:none; border-radius:4px; font-weight:400; color:var(--ink);
+}
+#navigation button:hover { background:var(--control); }
+#navigation button[aria-current] { background:var(--fill); font-weight:600; }
+#navigation button[aria-current]::before {
+  content:""; position:absolute; left:0; top:23%; height:54%; width:3px;
+  border-radius:2px; background:var(--blue);
+}
+#navigation button[aria-current] svg { color:var(--blue); }
+#navigation svg { width:1.07rem; height:1.07rem; color:var(--sub); }
+#ruleTabs { display:grid; gap:2px; border-top:1px solid var(--line); margin-block:.55rem 1.25rem; }
+#ruleTabs h2 { padding:1rem .75rem .38rem; color:var(--sub); font-size:.77rem; letter-spacing:.02em; }
+#navigation [data-view=tracking] { margin-top:auto; }
+#paneToggle { padding:.38rem; min-height:2rem; }
+#paneToggle:hover,#tools[open] summary { background:var(--fill); }
+.toolList { border-radius:6px; box-shadow:0 6px 20px #0003; }
+.toolList button:hover { background:var(--fill); }
+@media(max-width:67rem) {
+  #navigation { top:3.32rem; box-shadow:6px 10px 18px #0003; }
+}
+body:not(.compact) .home { padding:var(--gutter) var(--gutter) 3.1rem; }
+body:not(.compact) #devices {
+  position:fixed; bottom:0; left:var(--side); right:0; z-index:4; margin:0;
+  padding:.08rem var(--gutter); color:var(--sub); background:var(--chrome); border-top:1px solid var(--line);
+}
+#devices span { align-items:center; font-size:.77rem; }
+#devices span::before { content:""; background:var(--sub); width:6px; height:6px; border-radius:50%; }
+#devices span:has([data-state=connected])::before { background:var(--green); }
+#devices span:has([data-state=disconnected])::before { background:var(--orange); }
+#devices [data-state=connected] { color:inherit; }
+#devices #refresh { min-height:1.8rem; padding:0 .3rem; color:var(--sub); }
+#refresh svg { width:.9rem; }
+#refresh:hover { background:var(--fill); }
+#guidance:empty { display:none; }
+.compact { background:var(--chrome); }
+.compact header { border:0; }
+.compact .previewFrame { background:var(--sheet); }
+.compact #reviewPosture { max-width:46%; white-space:normal; }
+.compact .cameraBar { padding-block:.55rem; }
+.compact .cameraBar,.compact header { padding-inline:.75rem; }
+.compact #currentState h2 { font-size:.94rem; }
+.compact .transport button { min-width:auto; }
+.compact header [data-view=flow] { font-weight:550; }
+#splitter { display:none; }
+body:not(.compact) #workspace { row-gap:var(--gap); align-items:start; }
+@media(min-width:60.01rem) {
+  body:not(.compact) #workspace:not(.expanded) { grid-template-columns:var(--cameraWidth,52%) var(--gap) minmax(0,1fr); column-gap:0; }
+  #workspace:not(.expanded) #splitter { display:grid; place-items:center; align-self:stretch; cursor:col-resize; touch-action:none; grid-column:2; grid-row:1; }
+  #splitter::before { content:""; width:2px; height:2.2rem; background:var(--line); border-radius:2px; }
+  #splitter:is(:hover,:focus-visible,:active)::before { height:100%; background:var(--blue); }
+}
+body:not(.compact) .previewFrame,#result .drawing { border-radius:0; }
+body:not(.compact) .cameraColumn, #inspector, #response, #motors, #measurementsPanel, .panel, .paneTitle {
+  min-width:0; background:var(--panel);
+}
+.paneTitle {
+  height:2.65rem; display:flex; align-items:center; gap:.55rem;
+  font-weight:600; font-size:.86rem; padding:0 .85rem;
+  border-bottom:1px solid var(--line);
+}
+.paneTitle>svg { color:var(--sub); width:1rem; }
+#readout { margin-left:auto; min-width:0; }
+.condition h2 { font-size:.85rem; font-weight:500; }
+.condition::before { width:.48rem; height:.48rem; }
+#tracking-state { font-weight:400; font-size:.78rem; }
+body:not(.compact) .cameraBar,#response {
+  min-height:3.43rem; gap:.48rem; padding:.48rem .85rem; background:var(--panel);
+}
+body:not(.compact) #workspace .cameraBar { justify-content:start; }
+#workspace .transport { margin:0; }
+#workspace .transport button,#setOrigin { min-height:1.95rem; min-width:0; gap:.42rem; }
+.transport svg,#setOrigin svg { width:.96rem; }
+#expand { background:#141619b5; color:#fff; }
+#expand:hover { background:#141619; }
+#angle { border-radius:4px; padding:2px; }
+#angle button { white-space:nowrap; font-size:.8rem; min-height:1.55rem; padding:.15rem .6rem; border-radius:3px; }
+#angle button[aria-pressed=true] { background:var(--fill); box-shadow:none; }
+#setOrigin { color:var(--ink); }
+#drawingSlot:has(#result:not([hidden])) { border:0; padding-top:var(--gap); background:var(--paper); }
+
+#motors { padding:.85rem 1rem; border-top:0; }
+#motors>div:first-child { margin-bottom:.7rem; }
+#jointList { gap:1px; background:var(--line); }
+#jointList button {
+  display:grid; grid-template-columns:auto 1fr; grid-template-rows:auto auto;
+  align-items:center; gap:.2rem .45rem; text-align:left; padding:.5rem .9rem;
+  font-size:.86rem; border-radius:0; background:var(--panel);
+}
+#jointList button b { color:var(--sub); font-size:.8rem; font-weight:500; }
+#jointList button span { grid-column:1/-1; font-size:1.22rem; color:var(--ink); font-weight:550; }
+#jointList button:hover { background:var(--control); }
+#jointList button[aria-pressed=true] { background:var(--tint); }
+#jointList button.changed span { color:var(--blue); }
+#jointList button:focus-visible { outline-offset:-2px; }
+#measurementsPanel { padding-inline:1rem; }
+#measurementsPanel summary { font-weight:500; color:var(--ink); }
+#measurementsPanel summary:hover { background:none; color:var(--blue); }
+#measurementsPanel[open] { padding-bottom:.6rem; }
+#drawingSlot #motors { display:none; }
+#monitorPanel .drawing:has(#armModel:not([hidden])) { height:clamp(15rem,32vw,30rem); }
+@media(min-width:60.01rem) {
+  #workspace.flowView[data-detail=monitorPanel]:not(.expanded) {
+    grid-template-areas:"cameraTitle divider armTitle" "preview divider drawing" "controls divider response" "motors motors motors" "math math math";
+    row-gap:0; align-items:stretch;
+  }
+  #workspace.flowView[data-detail=monitorPanel]:not(.expanded) :is(.cameraColumn,#inspector,#monitorPanel,#result) { display:contents; }
+  #workspace.flowView[data-detail=monitorPanel]:not(.expanded) #splitter { grid-area:divider; }
+  #cameraTitle { grid-area:cameraTitle; }
+  #armTitle { grid-area:armTitle; }
+  .flowView[data-detail=monitorPanel] .previewFrame { grid-area:preview; min-width:0; min-height:15rem; }
+  .flowView[data-detail=monitorPanel] .cameraBar { grid-area:controls; }
+  #monitorPanel .drawing { grid-area:drawing; }
+  #monitorPanel .drawing:has(#armModel:not([hidden])) { height:auto; min-height:15rem; }
+  #monitorPanel #response { grid-area:response; }
+  #monitorPanel #motors { grid-area:motors; margin-top:var(--gap); }
+  #monitorPanel #measurementsPanel { grid-area:math; }
+}
+
+#inspector .panel,#tracking,#calibration { padding:1rem; }
+#inspector #flow { padding:.85rem 1rem; }
+#calibration { align-self:stretch; }
+#calibration #readings { align-items:stretch; justify-content:flex-start; }
+#settings .panel { padding:1rem 1.25rem; }
+#settings h2 { font-size:.92rem; }
+#settings #name { background:var(--sheet); border-radius:4px; }
+#historyBody { gap:var(--gap); padding:0; border:none; }
+#posturePanel,#intervals,#sessionStats,#comparison { background:var(--panel); padding:.85rem 1rem; border:0; }
+#sessionStats { padding-block:.45rem; }
+#sessionStats summary { padding-inline:.4rem; }
+#sessionStats summary:hover { background:var(--control); }
+#totals { gap:.35rem; }
+#posturePanel .row { flex-wrap:wrap; }
+#inspector .panel>.row,#posturePanel .row { gap:.25rem; }
+#scoreRows th { font-weight:500; }
+#inspector .panel table thead,.logLabels,.logHead { color:var(--sub); }
+@media(max-width:60rem) {
+  body:not(.compact) #workspace:not(.expanded) { grid-template-columns:minmax(0,1fr); }
+  body:not(.compact) .cameraColumn .previewFrame { max-height:45vh; }
+}
+@media(max-width:42rem) {
+  #jointList button { display:flex; flex-direction:column; font-size:.77rem; gap:0; padding:.4rem 0; }
+  #jointList button span { font-size:.91rem; }
+  #jointList { background:transparent; }
+  #motors,#inspector .panel,#tracking,#calibration,#inspector #flow { padding:.75rem; }
+  #devices { gap:.4rem; }
+  body:not(.compact) #devices { position:static; margin-top:.6rem; padding:.5rem; }
+  #tracking-state { display:none; }
+  #armTitle,#cameraTitle { padding-inline:.6rem; gap:.4rem; }
+  #angle button { padding:.15rem .4rem; }
+  #settings .panel { padding:.75rem; }
+  #settings label { flex-wrap:wrap; }
+}
+@media(max-width:26rem) {
+  #armTitle>svg { display:none; }
+  #armTitle { font-size:.78rem; }
+  #jointList button { font-size:.69rem; }
+  #jointList button span { font-size:.8rem; }
+  .compact .cameraBar,.compact header { padding-inline:.5rem; }
+  .compact .cameraBar button { font-size:.76rem; padding-inline:.38rem; }
+  .compact .transport { gap:.25rem; }
+}
+
+
+header h1:focus-visible { outline:none; }
+body:not(.compact) .toolList .shortcut { display:none; }
+#drawingSlot .paneTitle { gap:.35rem; }
+#motionLabel { overflow-wrap:anywhere; }
+#flow #flowChoice { margin-right:auto; }
+#flow .flowHead #runPath { padding-inline:.25rem; }
+#flow .flowHead #branchToggle { white-space:nowrap; }
+#armTitle { white-space:nowrap; }
+@media(max-width:26rem) {
+  #flow .flowHead { gap:.35rem; }
+}
+#measurementsPanel summary { background:transparent; }
+#drawingSlot #result .drawing { height:clamp(9rem, 21.5vh, 17rem); }
+#drawingSlot .paneTitle { height:2.25rem; }
+#drawingSlot #measurementsPanel { display:none; }
+#drawingSlot #response { min-height:2.4rem; padding-block:.25rem; }
+#drawingSlot #setOrigin { display:none; }
+#drawingSlot #response:has(#motionLabel:empty) { display:none; }
+#drawingSlot:empty { display:none; }
+#sessionStats summary { background:transparent; }
+#flow:has(#branchList:not([hidden])) .explain { display:none; }
+#flow .explain { padding:.75rem; background:var(--sheet); border-left:2px solid var(--blue); }
+#flow .explain span { flex-basis:100%; }
+#flow .explain #follow { margin-left:auto; }
+#flow .flowHead { gap:.7rem; }
+#branchList { max-height:calc(100vh - 14rem); overflow:auto; scrollbar-gutter:stable; padding-right:.4rem; }
+#branchList summary { scroll-margin-top:4rem; }
+@media(max-width:60rem) {
+  .flowView:not([data-detail=monitorPanel]):not(.expanded) #inspector { grid-row:1; }
+  #branchList { max-height:none; padding-right:0; }
+}
+@media(max-width:26rem) {
+  #devices span { font-size:.7rem; }
+  #devices #refresh { padding:0; }
+}
+
+.compact .cameraBar { justify-content:space-between; }
+#workspace.expanded .previewFrame { max-height:none; }

@@ -8,14 +8,27 @@
   <body class="compact">
     <div id="lamp" role="img" tabindex="0" aria-label="Simulated lightbar"></div>
     <div id="flowTip" role="tooltip" hidden></div>
+    <nav id="navigation" aria-label="Workspace">
+      <button data-view="overview" aria-current="page"><i data-lucide="camera"></i>Compact Camera</button>
+      <button data-view="calibration"><i data-lucide="scan-face"></i>Calibration</button>
+      <button data-view="history"><i data-lucide="history"></i>History</button>
+      <div id="ruleTabs" role="group" aria-label="Analysis">
+        <h2>Analysis</h2>
+        <button id="tab-monitorPanel" aria-controls="monitorPanel"><i data-lucide="monitor"></i>Monitor</button>
+        <button id="tab-postureScores" aria-controls="postureScores"><i data-lucide="chart-no-axes-column"></i>Posture Scores</button>
+        <button id="tab-placement" aria-controls="placement"><i data-lucide="move-3d"></i>Placement</button>
+        <button id="tab-flow" aria-controls="flow"><i data-lucide="workflow"></i>Decision Tree</button>
+        <button id="tab-motionRules" aria-controls="motionRules"><i data-lucide="list-checks"></i>Movement Rules</button>
+        <button id="tab-logPanel" aria-controls="logPanel"><i data-lucide="list-ordered"></i>Decision Log</button>
+      </div>
+      <button data-view="tracking"><i data-lucide="activity"></i>Tracking Data</button>
+      <button data-view="settings"><i data-lucide="settings-2"></i>Settings</button>
+    </nav>
     <header>
+      <button id="paneToggle" aria-label="Navigation" aria-controls="navigation" aria-expanded="true" title="Navigation"><i data-lucide="panel-left"></i></button>
+      <h1 tabindex="-1">Camera</h1>
       <div id="currentState"><div class="condition"><h2 id="posture-state" role="status">Starting</h2><span id="tracking-state"></span></div></div>
-      <nav aria-label="Main">
-        <button data-view="overview" aria-current="page"><i data-lucide="camera"></i>Camera</button>
-        <button data-view="flow"><i data-lucide="chart-no-axes-column"></i>Analysis</button>
-        <button data-view="calibration"><i data-lucide="scan-face"></i>Calibration</button>
-        <button data-view="history"><i data-lucide="history"></i>History</button>
-      </nav>
+      <button data-view="flow"><i data-lucide="chart-no-axes-column"></i>Analysis</button>
       <details id="tools">
         <summary aria-label="More Options" title="More Options"><i data-lucide="ellipsis"></i></summary>
         <div class="toolList">
@@ -33,12 +46,12 @@
       </details>
     </header>
     <main class="home" data-page="overview">
-      <h1 class="visuallyHidden">Camera</h1>
       <div id="reminder" role="status" hidden><span></span><button id="dismiss">Dismiss</button></div>
       <p id="operation-error" role="alert" hidden></p>
       <p id="failure" role="alert" hidden></p>
       <div id="workspace">
-        <div class="cameraColumn">
+        <div class="cameraColumn" id="cameraPane">
+          <div class="paneTitle" id="cameraTitle"><i data-lucide="camera"></i>Camera<div id="readout"></div></div>
           <section class="previewFrame" aria-label="Posture preview">
             <div id="feed" hidden>
               <canvas id="preview-image" role="img" aria-label="Live camera preview" hidden></canvas>
@@ -50,21 +63,23 @@
             <span class="visuallyHidden" id="preview-announcement" role="status"></span>
           </section>
           <div class="cameraBar">
-            <div id="readout"></div>
             <div class="transport">
               <button id="tracking-toggle" aria-disabled="true"><i data-lucide="pause"></i><i data-lucide="play"></i><span>Pause</span></button>
               <button id="preview-toggle"><i data-lucide="square"></i><i data-lucide="play"></i><span>Stop</span></button>
             </div>
-            <button class="link" id="reviewPosture">Scores</button>
+            <button id="reviewPosture">Scores</button>
           </div>
           <div id="drawingSlot"></div>
           <section id="result" hidden>
-            <div class="drawing">
-            <canvas id="armModel" tabindex="0" hidden aria-label="27-inch monitor and articulated arm. Drag or use arrow keys to rotate. Home resets the view."></canvas>
-            <span id="jointPin" aria-hidden="true" hidden></span>
+            <div class="paneTitle" id="armTitle"><i data-lucide="monitor"></i>Arm Simulation
             <div class="segments" id="angle" role="group" aria-label="Monitor view" hidden>
               <button aria-pressed="true">3D</button><button aria-pressed="false">Front</button><button aria-pressed="false">Side</button>
             </div>
+            </div>
+            <div class="drawing">
+              <div id="motionProgress" aria-hidden="true"><i></i></div>
+            <canvas id="armModel" tabindex="0" hidden aria-label="27-inch monitor and articulated arm. Drag or use arrow keys to rotate. Home resets the view."></canvas>
+            <span id="jointPin" aria-hidden="true" hidden></span>
             <svg id="monitorView" viewBox="0 0 520 142" role="img" aria-label="Front and side views of the simulated screen position">
               <g class="guides">
                 <path d="M4 124H250 M270 124H516 M260 10V134"/>
@@ -105,10 +120,9 @@
               <g class="viewNames"><text x="126" y="139">Front</text><text x="394" y="139">Side</text></g>
             </svg>
             </div>
-            <div id="motionProgress" aria-hidden="true"><i></i></div>
             <div id="response">
               <strong id="motionLabel" tabindex="0" data-tip="The drawing previews the decision. The motors stay off."></strong>
-              <button id="setOrigin" class="link" data-tip="Open guided calibration to set your posture and screen origin."><i data-lucide="crosshair"></i><span>Calibrate</span></button>
+              <button id="setOrigin" data-tip="Open guided calibration to set your posture and screen origin."><i data-lucide="crosshair"></i><span>Calibrate</span></button>
             </div>
             <section id="motors" aria-label="Simulated motors" hidden>
               <div><strong id="jointName">Motor Angles</strong><span id="jointStatus">Simulation</span></div>
@@ -131,21 +145,12 @@
             </table>
               <p id="motionDetail"></p>
             </details>
-            <div class="explain" hidden><b id="explainTitle">Why</b><span id="why"></span><button class="link" id="follow" hidden>Follow Live</button></div>
           </section>
         </div>
+        <div id="splitter" aria-controls="cameraPane" role="separator" tabindex="0" aria-label="Camera width" aria-orientation="vertical" aria-valuemin="40" aria-valuemax="58" aria-valuenow="52" title="Drag to resize. Double-click to reset."></div>
         <div id="inspector" hidden>
-          <select id="detailChoice" aria-label="Analysis View"></select>
-          <div id="ruleTabs" role="tablist" aria-label="Decision Details">
-            <button id="tab-monitorPanel" role="tab" aria-controls="monitorPanel" aria-selected="true" tabindex="0">Monitor</button>
-            <button id="tab-flow" role="tab" aria-controls="flow" aria-selected="false" tabindex="-1">Decision Tree</button>
-            <button id="tab-postureScores" role="tab" aria-controls="postureScores" aria-selected="false" tabindex="-1">Scores</button>
-            <button id="tab-placement" role="tab" aria-controls="placement" aria-selected="false" tabindex="-1">Placement</button>
-            <button id="tab-motionRules" role="tab" aria-controls="motionRules" aria-selected="false" tabindex="-1">Rules</button>
-            <button id="tab-logPanel" role="tab" aria-controls="logPanel" aria-selected="false" tabindex="-1">Log</button>
-          </div>
-          <section id="monitorPanel" role="tabpanel" aria-labelledby="tab-monitorPanel" hidden></section>
-          <section id="postureScores" class="panel" role="tabpanel" aria-labelledby="tab-postureScores" tabindex="0" hidden>
+          <section id="monitorPanel" role="region" aria-labelledby="tab-monitorPanel" hidden></section>
+          <section id="postureScores" class="panel" role="region" aria-labelledby="tab-postureScores" tabindex="0" hidden>
             <section id="webcamReadings">
               <h2 id="readingBasis">Camera Measurements</h2>
               <dl>
@@ -165,10 +170,13 @@
             </table>
             <div class="row"><p id="scoreNote"></p><button class="link" id="scoreSetup" data-go="calibration" hidden>Calibrate</button></div>
           </section>
-            <section id="flow" class="panel" role="tabpanel" aria-labelledby="tab-flow" tabindex="0" aria-label="Decision Tree" hidden>
+            <section id="flow" class="panel" role="region" aria-labelledby="tab-flow" tabindex="0" aria-label="Decision Tree" hidden>
             <div class="row flowHead"><h2>Decision Tree</h2><span id="flowSource"></span><select id="flowChoice" aria-label="Decision Tree" hidden><option>Monitor</option><option>Posture</option></select>
+              <button id="branchToggle" aria-expanded="false" aria-controls="branchList">All Branches</button>
               <button class="link" id="runPath" data-tip="Highlight the current route from input to output.">Trace Path</button>
             </div>
+            <div id="branchList" hidden></div>
+              <div class="explain" hidden><b id="explainTitle">Why</b><span id="why"></span><button class="link" id="viewOptions">See Branches</button><button class="link" id="follow" hidden>Follow Live</button></div>
             <div id="flowMap">
               <svg id="routes" aria-hidden="true"></svg>
               <button id="sense" class="step"><b>Camera Input</b><span></span></button>
@@ -184,17 +192,17 @@
 
             <p id="flowStatus" role="status" class="visuallyHidden"></p>
           </section>
-          <section id="placement" class="panel" role="tabpanel" aria-labelledby="tab-placement" tabindex="0" hidden>
+          <section id="placement" class="panel" role="region" aria-labelledby="tab-placement" tabindex="0" hidden>
             <div class="row"><h2>Screen Placement</h2><span id="placementStatus"></span></div>
             <table><thead><tr><th>Rule</th><th>Reading</th><th>Goal</th><th>Status</th></tr></thead><tbody id="screenRules"></tbody></table>
           </section>
-          <section id="motionRules" class="panel" role="tabpanel" aria-labelledby="tab-motionRules" tabindex="0" hidden>
+          <section id="motionRules" class="panel" role="region" aria-labelledby="tab-motionRules" tabindex="0" hidden>
             <div class="row"><h2>Movement Rules</h2><span id="cooldown"></span></div>
             <table><thead><tr><th>Axis</th><th>Error</th><th>Score</th><th>Travel</th><th>Decision</th></tr></thead><tbody id="axisRules"></tbody></table>
             <div id="gates"></div>
             <p id="timerRule"></p>
           </section>
-          <section id="logPanel" class="panel" role="tabpanel" aria-labelledby="tab-logPanel" tabindex="0" hidden>
+          <section id="logPanel" class="panel" role="region" aria-labelledby="tab-logPanel" tabindex="0" hidden>
             <div class="row flowHead"><h2>Recent Decisions</h2></div>
             <div class="logLabels" aria-hidden="true"><span>Time</span><span>Action</span><span>Details</span></div>
             <ol id="decisions" aria-label="Recent Decisions"></ol>
@@ -254,7 +262,7 @@
         <span>Jetson <strong id="jetson">checking</strong></span>
         <span>Camera <strong id="camera">unknown</strong></span>
         <p id="guidance" role="status"></p>
-        <button id="refresh" class="link">Refresh</button>
+        <button id="refresh" class="link" aria-label="Refresh Connection" title="Refresh Connection"><i data-lucide="refresh-cw"></i></button>
       </footer>
       <section id="history" hidden>
         <details id="sessionStats">
@@ -331,7 +339,7 @@
         </div>
         <h2>Appearance</h2>
         <div class="panel">
-          <label>Theme<select id="theme"><option value="light">Light</option><option value="dark">Dark</option></select></label>
+          <label>Theme<select id="theme"><option value="light">Light</option><option value="dark" selected>Dark</option></select></label>
           <label>Text Size<select id="size"><option value="16">Standard</option><option value="19">Large</option></select></label>
         </div>
       </section>

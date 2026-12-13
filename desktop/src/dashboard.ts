@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import {
   createIcons, Activity, Camera, ChartNoAxesColumn, ChevronDown, Coffee, Crosshair, Ellipsis,
   History, Maximize2, Minimize2, Monitor, Pause, Play, ScanFace, Settings2, Square, Terminal,
+  Move3d, Workflow, ListChecks, ListOrdered, PanelLeft, RefreshCw,
 } from "lucide";
 import { openGuide, leaveGuide } from "./guide";
 import { trendPoints } from "./trend";
@@ -10,6 +11,7 @@ import type { Snapshot } from "./hub";
 createIcons({ icons: {
   Activity, Camera, ChartNoAxesColumn, ChevronDown, Coffee, Crosshair, Ellipsis,
   History, Maximize2, Minimize2, Monitor, Pause, Play, ScanFace, Settings2, Square, Terminal,
+  Move3d, Workflow, ListChecks, ListOrdered, PanelLeft, RefreshCw,
 } });
 
 type Interval = { kind: string; start: number; end: number };
@@ -89,12 +91,34 @@ function sessionName(log: Timeline) {
 }
 
 const tabs = Array.from(document.querySelectorAll<HTMLButtonElement>("#ruleTabs button"));
-const detailChoice = select("detailChoice");
-for (const tab of tabs) detailChoice.add(new Option(tab.textContent!, tab.getAttribute("aria-controls")!));
-detailChoice.onchange = () => selectDetail(detailChoice.value);
+const navigation = byId("navigation");
+const paneToggle = byId("paneToggle");
+const narrow = matchMedia("(max-width: 67rem)");
+function showNavigation(open: boolean) {
+  navigation.hidden = !open;
+  paneToggle.setAttribute("aria-expanded", String(open));
+}
+showNavigation(!narrow.matches);
+narrow.onchange = () => showNavigation(!narrow.matches);
+paneToggle.onclick = () => {
+  showNavigation(!!navigation.hidden);
+  if (narrow.matches && !navigation.hidden) navigation.querySelector("button")!.focus();
+};
+document.addEventListener("pointerdown", event => {
+  const target = event.target as Node;
+  if (narrow.matches && !navigation.contains(target) && !paneToggle.contains(target)) showNavigation(false);
+});
+navigation.onkeydown = event => {
+  const buttons = Array.from(navigation.querySelectorAll("button"));
+  const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
+  const keys: Record<string,number> = {ArrowUp:index-1, ArrowDown:index+1, Home:0, End:buttons.length-1};
+  if (!(event.key in keys)) return;
+  event.preventDefault();
+  buttons[(keys[event.key] + buttons.length) % buttons.length].focus();
+};
 
 function selectDetail(id: string) {
-  detailChoice.value = id;
+  workspace.dataset.detail = id;
   const monitor = byId("result");
   byId(id === "monitorPanel" ? "monitorPanel" : "drawingSlot").append(monitor);
   monitor.hidden = !["monitorPanel", "flow", "motionRules"].includes(id);
@@ -102,28 +126,17 @@ function selectDetail(id: string) {
   for (const tab of tabs) {
     const panel = byId(tab.getAttribute("aria-controls")!);
     const active = panel.id === id;
-    tab.setAttribute("aria-selected", String(active));
-    tab.tabIndex = active ? 0 : -1;
+    if (active) {
+      tab.setAttribute("aria-current", "page");
+      document.querySelector("h1")!.textContent = tab.textContent;
+    } else tab.removeAttribute("aria-current");
     panel.hidden = !active;
   }
 }
 
-tabs.forEach((tab, index) => {
-  tab.onclick = () => selectDetail(tab.getAttribute("aria-controls")!);
-  tab.onkeydown = (event) => {
-    const keys: Record<string, number> = {
-      ArrowLeft: (index + tabs.length - 1) % tabs.length,
-      ArrowRight: (index + 1) % tabs.length,
-      Home: 0,
-      End: tabs.length - 1,
-    };
-    const next = tabs[keys[event.key]];
-    if (!next) return;
-    event.preventDefault();
-    next.click();
-    next.focus();
-  };
-});
+for (const tab of tabs) {
+  tab.onclick = () => go("flow", "all", undefined, tab.getAttribute("aria-controls")!);
+}
 
 byId("setOrigin").onclick = () => {
   go("calibration");
@@ -135,13 +148,12 @@ byId("reviewPosture").onclick = () => {
     go("calibration");
     openGuide();
   } else {
-    go("flow");
-    selectDetail("postureScores");
-    (detailChoice.offsetWidth ? detailChoice : byId("tab-postureScores")).focus();
+    go("flow", "all", undefined, "postureScores");
   }
 };
 
-function go(view: string, kind = "all", rows?: Interval[]) {
+function go(view: string, kind = "all", rows?: Interval[], detail = "monitorPanel") {
+  if (narrow.matches) showNavigation(false);
   if (page === "calibration" && view !== page) leaveGuide();
   const compact = view === "overview";
   if (compact !== (page === "overview")) {
@@ -165,13 +177,13 @@ function go(view: string, kind = "all", rows?: Interval[]) {
   byId("result").hidden = view !== "flow";
   if (view === "flow") {
     if (!byId("follow").hidden) byId("follow").click();
-    selectDetail("monitorPanel");
+    selectDetail(detail);
   }
   byId("readout").hidden = view === "overview";
   byId(view === "overview" ? "currentState" : "readout").prepend(document.querySelector(".condition")!);
   setExpanded(false);
   document.querySelector<HTMLElement>(".transport")!.hidden = !preview;
-  byId("devices").hidden = !preview;
+  byId("devices").hidden = false;
   for (const id of ["history", "calibration", "settings", "tracking"])
     byId(id).hidden = id !== view;
   byId("currentState").hidden = !compact;
@@ -180,8 +192,33 @@ function go(view: string, kind = "all", rows?: Interval[]) {
     renderSessions(kind, rows);
   }
   if (view === "overview" || view === "history") renderOverview();
+  if (!compact && (narrow.matches || !navigation.contains(document.activeElement))) document.querySelector("h1")!.focus();
   window.scrollTo(0, 0);
 }
+
+const splitter = byId("splitter");
+function setCameraWidth(percent: number) {
+  const width = Math.min(58, Math.max(40, Math.round(percent)));
+  workspace.style.setProperty("--cameraWidth", width + "%");
+  splitter.setAttribute("aria-valuenow", String(width));
+}
+splitter.onpointerdown = event => {
+  if (event.button === 0) splitter.setPointerCapture(event.pointerId);
+};
+splitter.onpointermove = event => {
+  if (!splitter.hasPointerCapture(event.pointerId)) return;
+  const rect = workspace.getBoundingClientRect();
+  setCameraWidth(100 * (event.clientX - rect.left) / rect.width);
+};
+splitter.ondblclick = () => setCameraWidth(52);
+splitter.onkeydown = event => {
+  const width = Number(splitter.getAttribute("aria-valuenow"));
+  const keys: Record<string, number> = { ArrowLeft:width-2, ArrowRight:width+2, Home:40, End:58, Enter:52 };
+  if (event.key in keys) {
+    event.preventDefault();
+    setCameraWidth(keys[event.key]);
+  }
+};
 
 function setExpanded(expanded: boolean) {
   workspace.classList.toggle("expanded", expanded);
@@ -199,7 +236,11 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-view],[
 }
 byId("expand").onclick = () => setExpanded(!workspace.classList.contains("expanded"));
 document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape") setExpanded(false);
+  if (event.key !== "Escape") return;
+  if (narrow.matches && !navigation.hidden) {
+    showNavigation(false);
+    paneToggle.focus();
+  } else setExpanded(false);
 });
 
 function format(value: number) {
@@ -288,6 +329,7 @@ function checkReminders(log: Timeline) {
       ? "Check your posture (" + names[last.kind] + ")"
       : "";
   const key = due ? "break" : reminder + last?.start;
+  byId("reminder").dataset.branch = due ? "breakDue" : "postureDue";
   if (!reminder) byId("reminder").hidden = true;
   else if (key !== lastReminder) {
     byId("reminder").querySelector("span")!.textContent = reminder;
@@ -730,7 +772,7 @@ function switchProfile() {
   history = sessions.get(profile.value)!;
   text("profileName", profile.selectedOptions[0].text);
   remove.hidden = !profile.value;
-  remove.textContent = "Remove profile";
+  remove.textContent = "Remove Profile";
   text("profileStatus", "Switching profiles starts a new session.");
   restore();
 }
@@ -752,8 +794,8 @@ byId("newProfile").onsubmit = (event) => {
 };
 remove.onclick = () => {
   if (!profile.value) return;
-  if (remove.textContent === "Remove profile") {
-    remove.textContent = "Confirm removal";
+  if (remove.textContent === "Remove Profile") {
+    remove.textContent = "Confirm Removal";
     text("profileStatus", "This removes the profile, settings and session history.");
     return;
   }

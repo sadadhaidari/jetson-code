@@ -1,3 +1,4 @@
+import { showBranches } from "./branchView";
 import type { Snapshot } from "./hub";
 import { leadingCheck, metrics, webcamPose } from "./webcam";
 import { showRules } from "./rules";
@@ -26,6 +27,7 @@ export interface Decision {
   desired: number[] | null;
   bounded: number[] | null;
   movingScreen?: number[];
+  progress?: number;
   moveStart?: number[];
   cooldown: number;
   limits: Record<string, number[]> | null;
@@ -46,6 +48,9 @@ const history = get("decisions");
 const axes = { x: "Side", y: "Height", z: "Depth" };
 const directions = { x: ["Left","Right"], y: ["Down","Up"], z: ["Away","Closer"] };
 const reasons: Record<string, string> = {
+  configured_posture_measurement_unavailable: "Hold until the posture measurements return.",
+  configured_posture_reference_change: "A posture check is outside the saved range.",
+  controller_fault: "Clear the fault and reset the controller before starting.",
   person_not_tracked: "Keep both eyes, the nose and both shoulders in view.",
   person_identity_uncertain: "The Jetson has no confirmed user or calibrated desk position. Movement stays off.",
   head_side_offset: "The head is too far to one side. The monitor waits for the person to return to center.",
@@ -211,6 +216,7 @@ export function showFlow(s: Snapshot) {
   const live = s.state === "live" && !s.capturing ? s.decision : null;
   const simulation = live?.simulation;
   const d = simulation && simulation.frame === s.tracking?.frame ? simulation : null;
+  showBranches(s, pose.stage, d);
   choice.hidden = !d;
   if (s.state === "off") choice.selectedIndex = 0;
   const postureOnly = !d || choice.value === "Posture";
@@ -232,7 +238,7 @@ export function showFlow(s: Snapshot) {
   if (!d) {
     const reason = s.state === "paused" ? "Paused" : s.state !== "live" ? "Waiting for Camera"
       : s.capturing ? "Scanning" : !s.hasReference ? "Calibration Required" : "Check Reference";
-    const retry = s.notice || (s.hasReference && live) ? "Try Scanning Again" : "";
+    const retry = s.notice || (s.hasReference && live) ? "Check Reference" : reason;
     screen(s.capturing ? "Hold Still" : s.state === "paused" ? "Paused" : retry, s.notice || reason);
     return showPosture(s, pose);
   }
@@ -240,12 +246,12 @@ export function showFlow(s: Snapshot) {
   const tips: Record<string,string> = {
     sense:
       "YOLO needs both eyes, the nose and both shoulders. Frames expire after 500 ms. OAK-D also needs color and depth within 5 ms.",
-    verify: "Quick Scan sets the starting position on a virtual desk. " + (d.basis === "image"
+    verify: "Guided calibration sets the starting position on a virtual desk. " + (d.basis === "image"
       ? "Eye and shoulder spacing estimate distance. A turned face can pause the estimate."
       : "All five points need paired stereo depth."),
     position: "Subtract the screen center from the desired center. Positive height moves up. Positive depth moves toward the user.",
     postureGate: "A side lean blocks every axis. A forward or backward lean blocks depth. The six posture grades use a separate five-second timer.",
-    axis: "Check head position, enabled axes and travel. Choose the highest permitted score above 1. Height wins a tie.",
+    axis: "Start with the highest eligible score above 1. Height wins ties. The webcam keeps a valid direction while checking.",
     timing: "Keep the same axis and direction for 3 seconds. A completed move starts a 5-second wait unless the score exceeds 2.",
     hold: "Keep the screen still. Check the next frame and restart the timer when a correction is allowed.",
     wait: "Keep the screen still while the timer runs. A change of direction restarts the check.",

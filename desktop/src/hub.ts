@@ -50,7 +50,6 @@ const tracking = document.querySelector<HTMLElement>("#tracking-state")!;
 const toggleTracking = document.querySelector<HTMLButtonElement>("#tracking-toggle")!;
 const error = document.querySelector<HTMLElement>("#operation-error")!;
 const setupNote = document.querySelector<HTMLElement>("#setupNote")!;
-const devices = document.querySelector<HTMLElement>("#devices")!;
 const sourceLabel = document.querySelector<HTMLElement>("#sourceLabel")!;
 const measurements = document.querySelector<HTMLElement>("#measurements")!;
 const scoreRows = document.querySelector<HTMLTableSectionElement>("#scoreRows")!;
@@ -307,7 +306,6 @@ async function changePreview(start: boolean) {
   busy = true;
   error.hidden = true;
   window.clearInterval(timer);
-  devices.hidden = document.getElementById("workspace")!.hidden;
   stopTimeline();
   render({ state: start ? "starting" : "off" });
   try {
