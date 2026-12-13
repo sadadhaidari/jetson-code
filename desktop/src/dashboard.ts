@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import {
   createIcons,
+  CircleUserRound,
   Monitor,
   Workflow,
   LayoutDashboard,
@@ -18,6 +19,7 @@ import type { Snapshot } from "./hub";
 
 createIcons({
   icons: {
+    CircleUserRound,
     Monitor,
     Workflow,
     LayoutDashboard,
@@ -51,7 +53,7 @@ const names: Record<string, string> = {
   checking: "Checking",
   slouch: "Slouching",
   forward: "Forward Shift",
-  side: "Off-center",
+  side: "Off-Center",
   pitch: "Head Pitch",
   roll: "Head Tilt",
   turn: "Head Turn",
@@ -114,6 +116,46 @@ function sessionName(log: Timeline) {
   return names[log.source] + " · " + clock(log, 0, true) + " · " + duration(log.elapsed);
 }
 
+const tabs = Array.from(document.querySelectorAll<HTMLButtonElement>("#ruleTabs button"));
+function selectDetail(id: string) {
+  if (id !== "flow" && !byId("follow").hidden) byId("follow").click();
+  for (const tab of tabs) {
+    const panel = byId(tab.getAttribute("aria-controls")!);
+    const active = panel.id === id;
+    tab.setAttribute("aria-selected", String(active));
+    tab.tabIndex = active ? 0 : -1;
+    panel.hidden = !active;
+  }
+}
+
+tabs.forEach((tab, index) => {
+  tab.onclick = () => selectDetail(tab.getAttribute("aria-controls")!);
+  tab.onkeydown = (event) => {
+    const keys: Record<string, number> = {
+      ArrowLeft: (index + tabs.length - 1) % tabs.length,
+      ArrowRight: (index + 1) % tabs.length,
+      Home: 0,
+      End: tabs.length - 1,
+    };
+    const next = tabs[keys[event.key]];
+    if (!next) return;
+    event.preventDefault();
+    next.click();
+    next.focus();
+  };
+});
+
+byId("reviewPosture").onclick = () => {
+  if (latest.posture === "uncalibrated") {
+    go("calibration");
+    byId("guided").click();
+  } else {
+    go("flow");
+    selectDetail("postureScores");
+    byId("tab-postureScores").focus();
+  }
+};
+
 function go(view: string, kind = "all", rows?: Interval[]) {
   page = view;
   document.querySelectorAll<HTMLButtonElement>("nav button").forEach((button) => {
@@ -122,23 +164,27 @@ function go(view: string, kind = "all", rows?: Interval[]) {
       document.querySelector("h1")!.textContent = button.textContent;
     } else button.removeAttribute("aria-current");
   });
-  if (view === "tracking" || view === "flow") {
-    byId<HTMLDetailsElement>("tools").open = false;
-    document.querySelector("h1")!.textContent = view === "flow" ? "Decision Flow" : "Tracking Data";
-  }
+  byId<HTMLDetailsElement>("tools").open = false;
+  if (view === "tracking") document.querySelector("h1")!.textContent = "Tracking Data";
+  document.querySelector<HTMLElement>(".home")!.dataset.page = view;
   const preview = view === "overview" || view === "calibration" || view === "tracking" || view === "flow";
   workspace.hidden = !preview;
   workspace.classList.toggle("flowView", view === "flow");
-  for (const id of ["devicePanel", "placement", "motionRules", "logPanel"])
+  for (const id of ["devicePanel", "deviceBody", "result", "inspector"])
     byId(id).hidden = view !== "flow";
-  byId("postureScores").hidden = view !== "flow";
-  workspace.classList.toggle("setupView", view === "calibration" || view === "tracking");
+  if (view === "flow") {
+    if (!byId("follow").hidden) byId("follow").click();
+    selectDetail("flow");
+  }
+  byId("readout").hidden = view === "overview";
+  byId(view === "overview" ? "currentState" : "readout").prepend(document.querySelector(".condition")!);
   setExpanded(false);
   document.querySelector<HTMLElement>(".source")!.hidden = !preview;
+  document.querySelector<HTMLElement>(".transport")!.hidden = !preview;
   byId("devices").hidden = !preview || source() === "demo";
-  for (const id of ["overview", "history", "calibration", "settings", "tracking", "flow"])
+  for (const id of ["overview", "history", "calibration", "settings", "tracking"])
     byId(id).hidden = id !== view;
-  for (const id of ["current", "posturePanel"]) byId(id).hidden = view !== "overview";
+  byId("current").hidden = view !== "overview";
   if (view === "overview") renderOverview();
   if (view === "history") renderSessions(kind, rows);
   window.scrollTo(0, 0);
@@ -170,7 +216,7 @@ function position() {
   const scale = select("units").value === "cm" ? 10 : 1;
   if (source() === "camera")
     return { title: "Forward Shift", unit: select("units").value, low: -150, high: 150, ref: 0, scale };
-  return { title: "Viewing Distance", unit: select("units").value, low: 500, high: 900, ref: 650, scale };
+  return { title: "Viewing Distance", unit: select("units").value, low: 500, high: 1000, ref: Math.hypot(650, 200), scale };
 }
 
 function format(value: number) {
@@ -188,15 +234,16 @@ export function showReading(snapshot: Snapshot) {
   const mode = source();
   const { title, low, high, ref } = position();
   const reading = snapshot.readings;
-  const delta = mode === "webcam" ? reading?.side : reading?.forward;
-  const value = delta == null || snapshot.state !== "live" ? null : mode === "demo" ? ref - delta : delta;
+  const measurement = mode === "demo" ? reading?.distanceMm : mode === "webcam" ? reading?.side : reading?.forward;
+  const value = snapshot.state === "live" ? measurement ?? null : null;
   text("measureTitle", title);
   text("chartTitle", title);
+  text("referenceKey", (mode === "demo" ? "Target " : "Reference ") + format(ref));
   text("measureValue", value === null ? "—" : format(value));
   text(
     "measureStatus",
     value !== null
-      ? "Ref. " + format(ref)
+      ? (mode === "demo" ? "Target " : "Ref. ") + format(ref)
       : snapshot.posture === "uncalibrated"
         ? "Set reference"
         : "No reading",
@@ -337,6 +384,13 @@ function renderOverview() {
   byId("totals").innerHTML = stats
     .map(([label, value]) => `<div><span>${label}</span><strong>${value}</strong></div>`)
     .join("");
+  drawBars();
+  drawTrend();
+}
+
+function renderBreakdown(log?: Timeline) {
+  const elapsed = log?.elapsed ?? 0;
+  byId("clearFilter").hidden = filter.value === "all";
   const groups = new Map<string, number>();
   for (const row of log?.intervals ?? []) {
     const kind = row.kind;
@@ -349,7 +403,7 @@ function renderOverview() {
     if (!groups.has((item as HTMLElement).dataset.kind!)) item.remove();
   }
   for (const [kind, amount] of groups) {
-    const end = start + (amount * 100) / elapsed;
+    const end = start + (amount * 100) / Math.max(1, elapsed);
     const gap = groups.size === 1 ? 0 : Math.min(0.34, (end - start) / 5);
     slices.push(colors[kind] + " " + start + "% " + (end - gap) + "%", "var(--panel) 0 " + end + "%");
     start = end;
@@ -359,10 +413,14 @@ function renderOverview() {
       button.dataset.kind = kind;
       button.innerHTML = `<i></i><span>${names[kind]}</span><b></b>`;
       button.querySelector("i")!.style.backgroundColor = colors[kind];
-      button.onclick = () => go("history", kind);
+      button.onclick = () => {
+        filter.value = filter.value === kind ? "all" : kind;
+        renderHistory();
+      };
       legend.append(button);
     }
-    button.querySelector("b")!.textContent = amount < 60 ? amount + " s" : Math.floor(amount / 60) + " min";
+    button.setAttribute("aria-pressed", String(filter.value === kind));
+    button.querySelector("b")!.textContent = duration(amount);
     button.title = duration(amount);
   }
   byId("postureRing").style.background = slices.length
@@ -370,9 +428,12 @@ function renderOverview() {
     : "var(--fill)";
   text("totalTime", elapsed < 60 ? String(elapsed) : String(Math.floor(elapsed / 60)));
   text("timeUnits", elapsed < 60 ? "seconds" : "minutes");
-  drawBars();
-  drawTrend();
 }
+
+byId("clearFilter").onclick = () => {
+  filter.value = "all";
+  renderHistory();
+};
 
 const canvas = byId<HTMLCanvasElement>("line");
 const pen = canvas.getContext("2d")!;
@@ -447,6 +508,9 @@ function drawTrend() {
     else pen.moveTo(x(second), y(value));
     connected = true;
   }
+  // The latest marker uses the raw sample, even when the line is averaged.
+  const last = samples.at(-1);
+  if (connected && last && last[1] !== null) pen.lineTo(x(last[0]), y(last[1]));
   pen.stroke();
   cursor.max = String(end);
   cursor.min = String(start);
@@ -505,7 +569,9 @@ function drawBars() {
   const end = log?.elapsed ?? 0;
   const start = Math.max(0, end - (Number(range.value) || end));
   const events = log?.intervals.filter((row) => isEvent(row) && row.start >= start) ?? [];
+  const key = byId("eventKey");
   if (!log || !events.length) {
+    key.replaceChildren();
     bars.removeAttribute("title");
     bars.removeAttribute("aria-label");
     bars.innerHTML = '<p class="empty">No events in this interval</p>';
@@ -524,6 +590,15 @@ function drawBars() {
       bins.push({ rows, value: rows.length, label: clock(log, from, end - start < 240) });
     }
   }
+  const kinds = new Set(bins.flatMap(bin => bin.rows.map(row => row.kind)));
+  key.replaceChildren(...Array.from(kinds, kind => {
+    const item = document.createElement("span");
+    const swatch = document.createElement("i");
+    swatch.className = "swatch";
+    swatch.style.backgroundColor = colors[kind];
+    item.append(swatch, names[kind]);
+    return item;
+  }));
   const max = Math.max(...bins.map((bin) => bin.value));
   const heading = durations ? "Duration in seconds, latest five events" : "Events by start time";
   bars.setAttribute("aria-label", heading);
@@ -568,14 +643,14 @@ function renderSessions(kind = "all", rows?: Interval[]) {
   const logs = session ? [session, ...history] : [...history];
   choice.replaceChildren(...logs.map((log, i) => new Option(sessionName(log), String(i))));
   other.replaceChildren(...logs.map((log, i) => new Option(sessionName(log), String(i))));
-  byId<HTMLButtonElement>("compare").disabled = logs.length < 2;
+  byId("compare").hidden = logs.length < 2;
   byId("comparison").hidden = true;
   function setLog(index: number) {
     selected = logs[index];
     const kinds = new Set(selected?.intervals.map((row) => row.kind));
-    filter.replaceChildren(new Option("All intervals", "all"), new Option("Posture Events", "events"));
+    filter.replaceChildren(new Option("All Intervals", "all"), new Option("Posture Events", "events"));
     for (const key of kinds) filter.add(new Option(names[key], key));
-    if (rows) filter.add(new Option("Selected events", "selected"));
+    if (rows) filter.add(new Option("Selected Events", "selected"));
     filter.value = rows ? "selected" : kind;
     other.value = String(index === 0 ? 1 : 0);
     for (const entry of Array.from(other.options)) entry.disabled = entry.index === index;
@@ -599,7 +674,7 @@ function renderSessions(kind = "all", rows?: Interval[]) {
     const aStats = totals(selected),
       bStats = totals(b);
     const rows = [
-      ["Session", names[selected.source], names[b.source]],
+      ["Session", names[selected.source] + " · " + clock(selected, 0, true), names[b.source] + " · " + clock(b, 0, true)],
       ["Tracked", duration(aStats.tracked), duration(bStats.tracked)],
       ["Events", aStats.events.length, bStats.events.length],
       ["Time in Events", duration(aStats.seconds), duration(bStats.seconds)],
@@ -634,32 +709,27 @@ function renderHistory(live = false) {
           if (kind === "events") return isEvent(row);
           return kind === "all" || row.kind === kind;
         });
+  renderBreakdown(log);
+  text("historyScope", log ? (rows?.length ?? 0) + " of " + log.intervals.length + " intervals" : "No saved sessions");
   document.querySelector<HTMLElement>(".logHead")!.hidden = !rows?.length;
   if (!log || !rows?.length) {
     byId("historyList").innerHTML = '<p class="empty">No matching intervals</p>';
     return;
   }
   const list = byId("historyList");
-  text("startTime", clock(log, 0, true));
-  text("endTime", clock(log, log.elapsed, true));
-  list.style.setProperty("--elapsed", String(log.elapsed));
-  const origin = log.source === "demo" ? "Simulated" : names[log.source];
   const update = (item: Element, row: Interval) => {
     item.querySelector("b")!.textContent = duration(lengthOf(row));
-    item.querySelector("p")!.textContent =
-      origin + " · " + clock(log, row.start, true) + " to " + clock(log, row.end, true);
-    item.querySelector<HTMLElement>(".spanBar")!.style.setProperty("--duration", String(lengthOf(row)));
+    item.querySelector(".end")!.textContent = clock(log, row.end, true);
   };
   const entry = (row: Interval) => {
-    const item = document.createElement("details");
+    const item = document.createElement("div");
     item.dataset.start = String(row.start);
-    item.innerHTML = `<summary><span>${clock(log, row.start, true)}</span><span><i class="swatch"></i>${names[row.kind]}</span><span class="spanBar" aria-hidden="true"><i></i></span><b></b></summary><p></p>`;
-    item.style.setProperty("--start", String(row.start));
-    for (const mark of item.querySelectorAll("i")) mark.style.backgroundColor = colors[row.kind];
+    item.innerHTML = `<span>${clock(log, row.start, true)}</span><span><i class="swatch"></i>${names[row.kind]}</span><span class="end"></span><b></b>`;
+    item.querySelector("i")!.style.backgroundColor = colors[row.kind];
     update(item, row);
     return item;
   };
-  if (live && list.firstElementChild instanceof HTMLDetailsElement) {
+  if (live && list.firstElementChild instanceof HTMLElement) {
     const first = list.firstElementChild;
     const index = rows.findIndex((row) => String(row.start) === first.dataset.start);
     if (index >= 0) {
@@ -669,7 +739,6 @@ function renderHistory(live = false) {
     }
   }
   list.replaceChildren(...[...rows].reverse().map(entry));
-  if (rows.length === 1) list.querySelector("details")!.open = true;
 }
 
 function preferences() {
@@ -706,6 +775,7 @@ function switchProfile() {
   document.dispatchEvent(new Event("profileChange"));
   if (!sessions.has(profile.value)) sessions.set(profile.value, []);
   history = sessions.get(profile.value)!;
+  text("profileName", profile.selectedOptions[0].text);
   remove.hidden = !profile.value;
   remove.textContent = "Remove profile";
   text("profileStatus", "Switching profiles starts a new session.");
@@ -745,3 +815,4 @@ remove.onclick = () => {
   sessions.delete(id);
 };
 restore();
+go("overview");

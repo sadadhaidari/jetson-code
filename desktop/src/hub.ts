@@ -37,6 +37,7 @@ export interface Snapshot {
   decision?: Decision | null;
   capturing?: boolean;
   readings?: Record<Metric, number | null> & {
+    distanceMm?: number;
     cause: Metric | null;
     scores?: Partial<Record<Metric, PostureScore>>;
     dwellSeconds?: number;
@@ -94,9 +95,9 @@ const rows = (Object.keys(metrics) as Metric[]).map((key) => {
 });
 
 const postureLabels: Record<string, string> = {
-  unavailable: "Looking for landmarks",
+  unavailable: "Looking for Landmarks",
   uncalibrated: "Set a Reference",
-  calibrating: "Hold still",
+  calibrating: "Hold Still",
   aligned: "Good Posture",
   checking: "Checking Posture",
   adjust: "Bad Posture",
@@ -163,6 +164,33 @@ function renderMeasurements(snapshot: Snapshot) {
   const setup = snapshot.state === "live" && snapshot.posture === "uncalibrated" && !snapshot.capturing;
   document.getElementById("scoreSetup")!.hidden = !setup;
   const hold = readings?.dwellSeconds;
+  const cause = readings?.cause;
+  const corrections: Record<Metric, string> = {
+    forward: "Bring your head back over your shoulders.",
+    side: "Center your head over your shoulders.",
+    pitch: "Return your chin to its reference angle.",
+    roll: "Level your head.",
+    turn: "Face the screen.",
+    shoulders: "Relax and level your shoulders.",
+  };
+  let advice = "Keep your eyes, nose and shoulders in view.";
+  if (snapshot.state === "paused") advice = "Resume to check your posture.";
+  else if (snapshot.state !== "live") advice = demo ? "Start the demo to see posture changes." : "Choose a camera and start the preview.";
+  else if (setup) advice = "Set a reference so EAMA can compare your posture.";
+  else if (snapshot.capturing) advice = "Stay still while EAMA saves your reference.";
+  else if (snapshot.posture === "checking") advice = "EAMA checks whether this change lasts " + (hold ?? 5) + " seconds.";
+  else if (cause && snapshot.posture === "adjust") advice = corrections[cause];
+  else if (measured) advice = good + " of " + measured + " measurements are within range.";
+  label(document.getElementById("nextAction")!, advice);
+  label(document.getElementById("reviewPosture")!, setup ? "Start Guided Setup" : "View Posture Scores");
+  document.getElementById("reviewPosture")!.hidden = !setup && !measured;
+  label(document.getElementById("guided")!, readings ? "Recalibrate" : "Guided Setup");
+  label(document.getElementById("setupTitle")!, snapshot.capturing ? "Scanning" : readings ? "Reference Set" : "Set Your Reference");
+  label(document.getElementById("setupNote")!, snapshot.capturing ? "Hold still while EAMA sets your reference." : readings
+    ? "These readings show how far you moved from your saved position."
+    : "Sit in your usual position. The scan takes 8 seconds.");
+  reference.hidden = !readings || !!snapshot.capturing;
+  document.getElementById("guided")!.hidden = !!snapshot.capturing;
   const note = measured && hold != null ? "Above 1× starts a " + hold + " s check. Resets at 0.60×." :
     snapshot.state === "paused" ? "Tracking paused." :
     snapshot.capturing ? "Setting your reference…" :
@@ -218,12 +246,16 @@ function render(snapshot: Snapshot) {
   image.alt = webcam ? "Live USB webcam preview" : "Live OAK-D preview";
   const verdict = postureLabels[snapshot.posture ?? ""] ?? "";
   const scope = webcam && snapshot.readings ? " (2D)" : "";
-  label(posture, active ? verdict + scope : "");
+  const status = { off: "Stopped", starting: "Starting", waiting: "Waiting for Camera", failed: "Unavailable" };
+  label(posture, paused ? "Paused" : active ? (verdict || "Tracking") + scope : status[state]);
+  posture.parentElement!.dataset.state = paused ? "paused" : snapshot.posture ?? state;
+  toggleTracking.classList.toggle("play", paused);
+  preview.classList.toggle("play", inactive);
   const cause = snapshot.readings?.cause;
-  label(tracking, cause ? metrics[cause] : calibrating ? `${snapshot.progress}%` : "");
-  label(preview, inactive ? (demo ? "Start" : "Open preview") : "Stop");
+  label(tracking, active && !paused && cause ? metrics[cause] : calibrating ? `${snapshot.progress}%` : "");
+  label(preview, inactive ? "Start" : "Stop");
   label(toggleTracking, paused ? "Resume" : "Pause");
-  label(reference, demo && state === "failed" ? "Restart demo" : "Set reference");
+  label(reference, "Quick Scan · 8 s");
   let note = "";
   if (snapshot.posture === "unavailable")
     note = webcam
@@ -337,7 +369,7 @@ for (const source of sources) {
     demo = source.value === "demo";
     webcam = source.value === "webcam";
     void changePreview(true);
-    if (!demo && !document.querySelector("#tracking:not([hidden]),#flow:not([hidden])") && !localStorage.getItem(introKey()))
+    if (!demo && !document.querySelector("#tracking:not([hidden]),#workspace.flowView") && !localStorage.getItem(introKey()))
       openGuide();
   });
 }

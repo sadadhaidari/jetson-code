@@ -211,13 +211,16 @@ def main():
         if not paused and engine.capture is None and engine.reference:
             decision = monitor.update(points, frame, now, engine.result["state"])
             decision["position"] = position
+        readings = postureReadings(engine)
+        if readings and decision:
+            readings["distanceMm"] = decision["placement"]["distance_mm"]["value"]
         print(json.dumps({
             "state": "paused" if paused else "live",
             "posture": "paused" if paused else engine.result["state"],
             "capturing": engine.capture is not None,
             "progress": int(engine.result["progress"] * 100),
             "ready": not paused and engine.capture is None,
-            "readings": postureReadings(engine),
+            "readings": readings,
             "points": points,
             "decision": decision,
         }), flush=True)

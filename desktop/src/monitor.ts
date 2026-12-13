@@ -21,7 +21,7 @@ function draw(canvas: HTMLCanvasElement, profile: boolean) {
   c.clearRect(0,0,w,h);
   const style = getComputedStyle(canvas);
   const color = (key:string) => style.getPropertyValue("--"+key).trim();
-  const ink = color("ink"), sub = color("sub"), paper = color("panel"), blue = color("blue");
+  const ink = color("ink"), sub = color("sub"), paper = color("sheet"), blue = color("blue");
   const k = Math.min((front.clientWidth-16)/835,(side.clientWidth-16)/1170,(h-22)/700);
   const origin = profile ? w/2-383*k : w/2+44*k;
   const X = (value:number) => origin + value*k;

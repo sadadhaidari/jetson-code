@@ -44,7 +44,7 @@ const reasons: Record<string, string> = {
   person_not_tracked: "Keep both eyes, the nose and both shoulders in view.",
   person_identity_uncertain: "The Jetson has no confirmed user or calibrated desk position. Movement stays off.",
   head_side_offset: "The head is too far to one side. The monitor waits for the person to return to center.",
-  within_band_or_axis_not_permitted: "No enabled axis is outside its margin and allowed to move.",
+  within_band_or_axis_not_permitted: "No enabled axis needs a correction that the screen can make.",
   travel_limit_reached: "The screen has reached its travel limit. It cannot move farther in that direction.",
   stale_input: "The input is too old. A new frame is required.",
   stale_capture: "The capture is too old. A new frame is required.",
@@ -119,16 +119,17 @@ function device(d: Decision | null, status: string, name: string, action: string
   const signal = (d?.rgb?.signal ?? "neutral") as keyof typeof lights;
   const [color, title, tip] = lights[signal];
   const lean = d?.rgb?.events.includes("posture_reminder");
-  const change = d?.posture === "side_offset" ? "Side Lean" : "Forward Lean";
+  const change = d?.posture === "side_offset" ? "Side Lean" : d?.posture === "backward_offset" ? "Backward Lean" : "Forward Lean";
   label(get("lightReason"),!d ? "No active decision. The lightbar stays soft white." : signal === "reminder" ?
     lean ? change + " · " + d!.reminderDelay + " s reminder · Posture scores use a separate 5 s check." :
       "A posture score stayed outside its recovery range for 5 s." :
     signal === "move" ? "The dashed outline marks the target. Motor output is off." :
     d.axis ? "Dashed blue lines show the proposed screen position." : "No axis selected. The screen stays in place.");
+  get("lightReason").hidden = signal !== "reminder";
   const rgb = d?.rgb?.color_rgb ?? [255,247,232];
   const light = "rgb(" + rgb.join(",") + ")";
   get("lamp").style.setProperty("--lamp",light);
-  get("lamp").dataset.tip = tip + " RGB (" + rgb.join(", ") + ").";
+  get("lamp").dataset.tip = tip + " " + get("lightReason").textContent + " RGB (" + rgb.join(", ") + ").";
   detail("lamp",color + " · " + title);
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const position = (!reduced && d?.movingScreen) || d?.screen || null;
@@ -225,13 +226,19 @@ export function showFlow(s: Snapshot, demo: boolean, webcam: boolean) {
         " mm. Travel ends at " + Math.round(goal![i]) + " mm, so the screen can move " + move.toLowerCase() +
         (ready ? "." : " after the timer clears.");
     }
-    if (held && d.reason === "within_band_or_axis_not_permitted" && ["forward_offset","backward_offset"].includes(d.posture ?? ""))
-      explanation = "The head moved forward or back. Depth is blocked so the screen does not follow a lean. No other axis qualifies.";
+    const side = d.offset?.head_side_mm;
+    const forward = d.offset?.head_forward_mm;
+    if (held && d.reason === "head_side_offset" && side != null && d.sideLimit != null) {
+      explanation = "Side shift is " + Math.abs(side).toFixed(1) + " mm. Beyond " + d.sideLimit + " mm, all movement stops.";
+    }
+    if (held && d.reason === "within_band_or_axis_not_permitted" && depthBlocked && forward != null && d.leanLimit != null) {
+      explanation = "Lean is " + Math.abs(forward).toFixed(1) + " mm. Beyond " + d.leanLimit + " mm, depth stays fixed. No other axis qualifies.";
+    }
     if (d.error) tips.position += " Side error is " + Math.round(d.error[0]) + " mm.";
     if (held) tips.hold = explanation;
     if (axis) tips.axis += " " + name + " scored " + score + ".";
-    device(d,held ? "Hold" : ready ? "Simulated Move" : cooldown ? "Cooldown" : "Pending Move",
-      held ? "No Movement" : remaining != null ? remaining + " mm Remaining" : move, held ? blocked : path);
+    device(d,held ? "Hold" : ready ? "Simulated Move" : "Wait · " + timer,
+      held ? "No Movement" : !ready ? "Proposed " + move : remaining != null ? remaining + " mm Remaining" : move, held ? blocked : path);
     note(held ? "Hold" : ready ? "Move" : "Wait",held ? blocked : ready ? target : cooldown ? "Cooldown" : "Checking " + name);
   }
   for (const id in tips) get(id).dataset.tip = tips[id];

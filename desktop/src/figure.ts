@@ -71,7 +71,7 @@ function drawHead(p: Pose) {
     }),
   );
   pen.lineWidth = 0.62;
-  pen.strokeStyle = "rgba(255,255,255,.22)";
+  pen.strokeStyle = "rgba(36,59,81,.19)";
   for (let i = 1; i < grid.length; i++) {
     for (let j = 1; j < grid[i].length; j++) {
       const a = grid[i - 1][j - 1],
@@ -89,8 +89,8 @@ function drawHead(p: Pose) {
         nz = ux * vy - uy * vx;
       if (nz <= 0) continue;
       const light = (-0.49 * nx - 0.7 * ny + 0.52 * nz) / Math.hypot(nx, ny, nz);
-      const tone = Math.round(49 + Math.max(0, light) * 68);
-      pen.fillStyle = `rgb(${tone} ${tone} ${tone})`;
+      const tone = Math.round(174 + Math.max(0, light) * 69);
+      pen.fillStyle = `rgb(${tone - 8} ${tone} ${tone + 8})`;
       pen.beginPath();
       pen.moveTo(a[0], a[1]);
       pen.lineTo(b[0], b[1]);
@@ -101,7 +101,7 @@ function drawHead(p: Pose) {
       pen.moveTo((i % 2 ? a : b)[0], (i % 2 ? a : b)[1]);
       pen.lineTo((i % 2 ? c : d)[0], (i % 2 ? c : d)[1]);
       pen.stroke();
-      pen.fillStyle = "#ffffff78";
+      pen.fillStyle = "#314f7160";
       pen.fillRect(a[0] - 0.74, a[1] - 0.74, 1.48, 1.48);
     }
   }
@@ -119,7 +119,7 @@ function drawTorso(p: Pose) {
     const radius = 50 * p.size * (1 - spread) + span * 0.57 * spread;
     const x = p.eyes[0] * (1 - spread) + base[0] * spread;
     const y = p.eyes[1] + 50 * p.size + (base[1] - p.eyes[1] + 30 * p.size) * t;
-    pen.fillStyle = `rgba(255,255,255,${0.46 * (1 - t ** 3)})`;
+    pen.fillStyle = `rgba(33,54,78,${0.62 * (1 - t ** 3)})`;
     pen.beginPath();
     for (let col = 0; col <= 76; col++) {
       const angle = (col / 76 - 0.5) * Math.PI;
@@ -133,8 +133,8 @@ function drawTorso(p: Pose) {
 }
 
 function marks(ctx: CanvasRenderingContext2D, points: Point[], radius: number) {
-  ctx.fillStyle = "white";
-  ctx.strokeStyle = "#ffffff88";
+  ctx.fillStyle = ctx === pen ? "#1761bc" : "white";
+  ctx.strokeStyle = ctx === pen ? "#315a9266" : "#ffffff88";
   ctx.lineWidth = 1.2;
   ctx.beginPath();
   points.forEach(([x, y], i) => (i === 0 || i === 3 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));

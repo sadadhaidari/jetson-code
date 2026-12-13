@@ -131,7 +131,8 @@ export function updateGuide(s: Snapshot) {
   next.disabled = step < 3 ? !ready : step === 3;
   el("back").hidden = step !== 2;
   el("checks").hidden = step !== 1;
-  el("headCheck").classList.toggle("found", live && face);
+  el("headCheck").classList.toggle("found", live && (demo || !!(a?.rightEye && a.leftEye)));
+  el("noseCheck").classList.toggle("found", live && (demo || !!a?.nose));
   el("shoulderCheck").classList.toggle("found", live && shoulders);
   const ring = el("scanIcon");
   ring.classList.toggle("countdown", step >= 3);

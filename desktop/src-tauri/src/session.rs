@@ -106,7 +106,7 @@ impl Timeline {
         let value = readings.and_then(|r| match self.source {
             Source::Webcam => r["side"].as_f64(),
             Source::Camera => r["forward"].as_f64(),
-            Source::Demo => r["forward"].as_f64().map(|mm| 650.0 - mm),
+            Source::Demo => r["distanceMm"].as_f64(),
         });
         self.append(second, kind, value);
     }
@@ -157,7 +157,7 @@ mod tests {
 
     #[test]
     fn sessions_keep_sources_and_gaps_separate() {
-        let demo = Timeline::new(Source::Demo);
+        let mut demo = Timeline::new(Source::Demo);
         assert_eq!(demo.elapsed, 1440);
         assert_eq!(
             demo.intervals
@@ -166,6 +166,11 @@ mod tests {
                 .count(),
             5
         );
+        demo.origin -= std::time::Duration::from_secs(1);
+        let reading = serde_json::json!({"distanceMm": 742.5, "forward": 20});
+        demo.record(Some("aligned"), Some(&reading));
+        assert_eq!(demo.samples.last().unwrap().1, Some(742.5));
+
         let mut camera = Timeline::new(Source::Webcam);
         assert!(camera.samples.is_empty());
         camera.append(1, "side", Some(10.0));
