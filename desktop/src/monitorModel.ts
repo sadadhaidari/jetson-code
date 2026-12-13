@@ -190,8 +190,8 @@ export function buildMonitor(canvas: HTMLCanvasElement) {
     const dark = document.documentElement.dataset.theme === "dark";
     markers.forEach((material, i) => {
       const active = selected === i || Math.abs(motion[i] ?? 0) >= Math.PI / 3600;
-      const blue = dark ? 0x63c2ff : 0x0087ef;
-      const ink = dark ? 0xb8c3ce : 0x445160;
+      const blue = dark ? 0xfffbee : 0x201f1a;
+      const ink = dark ? 0xc8c6be : 0x55544e;
       material.color.set(active ? blue : ink);
     });
     renderer.render(scene, camera);

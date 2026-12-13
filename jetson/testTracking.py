@@ -227,6 +227,8 @@ class TrackingTests(unittest.TestCase):
         mixed = read(6, shoulder_tilt_deg=-12, head_roll_deg=11)
         self.assertEqual(mixed["cause"], "shoulders")
         self.assertEqual(mixed["heldSeconds"], 5)
+        self.assertEqual(mixed["timers"], {"shoulders": 5, "roll": 0})
+        self.assertEqual(atLimit["timers"], {})
         self.assertEqual(tilted["heldSeconds"], 0)
         self.assertNotIn("heldSeconds", atLimit)
         self.assertEqual(mixed["scores"]["shoulders"], {"value": 1.5, "limit": 8, "grade": "Bad"})

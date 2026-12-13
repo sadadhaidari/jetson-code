@@ -36,6 +36,7 @@ export interface Snapshot {
     sidePercent?: number;
     cause: Metric | null;
     scores?: Partial<Record<Metric, PostureScore>>;
+    timers?: Partial<Record<Metric, number>>;
     dwellSeconds?: number;
     heldSeconds?: number;
   };
@@ -153,19 +154,9 @@ function renderMeasurements(snapshot: Snapshot) {
   label(scoreSummary, measured ? summary : "Not Scored");
   const setup = !snapshot.hasReference && snapshot.state === "live" && snapshot.posture === "uncalibrated" && !snapshot.capturing;
   document.getElementById("scoreSetup")!.hidden = !setup;
-  const cause = readings?.cause;
-  const corrections: Record<Metric, string> = {
-    forward: "Bring your head back over your shoulders.",
-    side: "Center your head over your shoulders.",
-    pitch: "Return your chin to its reference angle.",
-    roll: "Level your head.",
-    turn: "Face the screen.",
-    shoulders: "Relax and level your shoulders.",
-  };
   let advice = "";
   if (snapshot.notice) advice = snapshot.notice;
   else if (snapshot.capturing) advice = "Hold still.";
-  else if (cause && snapshot.posture === "adjust") advice = corrections[cause];
   else if (snapshot.state === "live" && !measured && !setup)
     advice = snapshot.hasReference ? "Reference saved. Face the camera." :
       snapshot.anchors?.nose ? "Keep both shoulders in view." : "Face the camera.";
@@ -206,7 +197,7 @@ function render(snapshot: Snapshot, decoded?: HTMLImageElement) {
   document.querySelector<HTMLElement>("#motionProgress i")!.style.transform = "scaleX(" + progressValue + ")";
   // Keep the camera and drawing live. Refresh the numbers together twice a second.
   const checkFrame = snapshot.posture === "uncalibrated" && !!cameraCheck(snapshot);
-  const key = [state, paused, calibrating, checkFrame, snapshot.hasReference, snapshot.notice,
+  const key = [state, snapshot.posture, snapshot.readings?.cause, paused, calibrating, checkFrame, snapshot.hasReference, snapshot.notice,
     decision?.state === "candidate_ready"].join();
   const refresh = key !== readingState || performance.now() >= nextReading;
   if (refresh) {
@@ -272,7 +263,7 @@ function reportError(problem: unknown) {
   label(error, typeof problem === "string" ? problem : "Could not reach the preview.");
 }
 
-async function poll() {
+export async function poll() {
   if (!visible || reading) return;
   reading = true;
   const session = generation;

@@ -113,16 +113,13 @@ export const groups: Group[] = [
     ["", "Ready after wake", "Repeat the three-second check"],
     ["", "Quit requested", "Confirm stop before shutdown"],
   ]],
-  ["Independent Reminders", "Design", [
+  ["Other Reminder Rules", "Design", [
     ["", "Off center", "Time the same side continuously"],
     ["", "Poor posture or forward lean", "Continue the same posture timer"],
     ["", "Seated", "Count valid time through pauses and motion"],
     ["", "Standing, absent or unknown", "Keep the total without adding time"],
     ["", "Break or user change", "Clear the sitting total"],
-    ["", "Several reminders due", "Centerline, then posture, then sitting"],
-    ["", "Dismiss", "Hide this episode only"],
     ["", "Snooze", "Repeat if still due after the wait"],
-    ["", "Wait changed", "Keep elapsed time"],
     ["", "Trigger or reference changed", "Reset affected checks"],
     ["", "PC reconnects", "Show only current reminders"],
   ]],

@@ -39,6 +39,7 @@ function showLessonCamera(visible: boolean) {
 }
 
 function show(number: number) {
+  const direction = number < step ? -1 : 1;
   step = number;
   stable = new SteadyPose();
   preview.classList.remove("matched");
@@ -74,19 +75,27 @@ function show(number: number) {
   el("whyStep").hidden = !lesson;
   el("guideDistance").hidden = true;
   if (lesson) {
-    set("lessonName", lesson.pass ? "Camera Check" : "Guided Calibration");
+    set("lessonName", lesson.pass ? "Camera Check" : "Desk Setup");
     set("stepTitle", lesson.title);
     set("stepNote", lesson.note);
     set("whyStep", lesson.why);
-    set("next", lesson.pass ? "Continue" : lessons[step]?.pass ? "Open Camera" : "Next");
+    set("next", lesson.pass ? "Continue" : lessons[step]?.pass ? "Start Checks" : "Next");
   } else {
     set("stepTitle", step === frame ? "Check Your Position" : step === scan ? "Hold Still" : "Starting Position Saved");
     set("next", step === frame ? "Start 8-Second Scan" : "Done");
   }
-  if (step === saved) set("stepNote", "The green cross marks the center of your screen at calibration.");
+  if (step === saved) set("stepNote", "The cross marks the starting position of your screen.");
   Array.from(el("steps").children).forEach((bar, i) => bar.classList.toggle("done", i < step));
   next.disabled = false;
   updateGuide(latest);
+  if (matchMedia("(prefers-reduced-motion: no-preference)").matches) {
+    const coach = el("coach");
+    for (const animation of coach.getAnimations()) animation.cancel();
+    coach.animate([
+      { opacity: .3, transform: "translateY(" + direction * 10 + "px)" },
+      { opacity: 1, transform: "none" },
+    ], { duration: 260, easing: "cubic-bezier(.22,1,.36,1)" });
+  }
   el("stepTitle").focus({ preventScroll: true });
   if (lesson) window.scrollTo(0, 0);
   else guide.scrollIntoView({ block: "nearest" });

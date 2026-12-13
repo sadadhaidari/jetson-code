@@ -25,8 +25,8 @@ function drawOrigin(ctx: CanvasRenderingContext2D, origin: Point, eyes?: Point) 
   ctx.scale(scale, scale);
   ctx.shadowColor = "#000";
   ctx.shadowBlur = 3 * scale;
-  ctx.strokeStyle = "#80deff";
-  ctx.fillStyle = "#b1ecff";
+  ctx.strokeStyle = "#fbf7e8";
+  ctx.fillStyle = "#fffdfa";
   ctx.lineWidth = 1.65;
   ctx.beginPath();
   ctx.arc(0, 0, 6, 0, 2 * Math.PI);

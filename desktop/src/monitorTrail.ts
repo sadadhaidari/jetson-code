@@ -49,7 +49,7 @@ export function monitorTrail(canvas: HTMLCanvasElement) {
           const w = panel.width / 2 + 7, h = panel.height / 2 + 8;
           pen.globalAlpha = opacity;
           pen.lineWidth = origin ? 1.6 : 2.2;
-          pen.strokeStyle = origin ? (dark ? "#5be8d7" : "#007565") : (dark ? "#c5b8ff" : "#7051ba");
+          pen.strokeStyle = origin ? (dark ? "#f9f6ea" : "#272521") : (dark ? "#c3c0b7" : "#69665c");
           pen.setLineDash(origin ? [5, 4] : []);
           pen.beginPath();
           pen.moveTo(...project([x - w, y - h, z]));

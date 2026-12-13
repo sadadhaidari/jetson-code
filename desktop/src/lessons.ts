@@ -3,43 +3,43 @@ import type { Snapshot } from "./hub";
 export const lessons = [
   {
     part: "seat", title: "Plant Your Feet",
-    note: "Rest both feet on the floor or a footrest. Adjust your chair so your thighs are level and your knees are about as high as your hips.",
-    why: "Leave room under the desk so you can stretch your legs.",
+    note: "Rest both feet on the floor or a footrest. Keep your knees near hip height and your thighs level.",
+    why: "Leave room to stretch your legs.",
   },
   {
     part: "back", title: "Support Your Back",
-    note: "Sit back so the chair supports your lower back and thighs. Leave a little space behind your knees.",
-    why: "The gap keeps the seat edge from pressing into your legs.",
+    note: "Sit back against the chair. Support your lower back and leave a gap behind your knees.",
+    why: "The seat should support your thighs without pressing behind your knees.",
   },
   {
     part: "hands", title: "Keep Your Wrists Straight",
-    note: "Keep your elbows close to your sides and bent about 90–120°. Bring the keyboard and mouse close, with your forearms level and wrists straight.",
-    why: "This lets you type without reaching or pressing your wrists against the desk.",
+    note: "Keep your elbows close and bent 90–120°. Bring the keyboard and mouse to elbow height.",
+    why: "Keep your forearms level so your wrists stay straight as you type.",
   },
   {
     part: "screen", title: "Line Up Your Screen",
     note: "Center the screen 50–100 cm away. Set the top at or just below eye level. Look down about 15–20° toward the middle.",
-    why: "You should be able to read without leaning in. Lower the screen if your glasses make you lift your chin.",
+    why: "Lower the screen if your glasses make you lift your chin.",
   },
   {
     part: "comfort", title: "Check for Glare",
-    note: "Turn the screen away from reflections. Enlarge small text and keep the things you use most within reach.",
-    why: "Glare can make you lean forward. Look away, change positions and take short breaks as you work.",
+    note: "Reduce reflections. Enlarge text until you can read without leaning in. Keep your tools within reach.",
+    why: "Look away and change position during short breaks.",
   },
   {
     part: "face", title: "Center Yourself", pass: "Face and shoulders in view",
-    note: "Keep the camera level. Face it so both eyes, your nose and both shoulders are in view.",
-    why: "EAMA uses these five points to check your position. The frame turns green when you’re ready.",
+    note: "Face the camera. Keep both eyes, your nose and both shoulders in view.",
+    why: "Keep the camera level. A green frame means you’re ready.",
   },
   {
     part: "shoulders", title: "Relax Your Shoulders", pass: "Shoulders level",
-    note: "Let your shoulders settle. Adjust the armrests so they support your arms without lifting either shoulder.",
-    why: "Uneven support can make you lean. EAMA checks that your shoulders are level.",
+    note: "Rest your arms without lifting either shoulder.",
+    why: "Adjust both armrests to the same height if you lean to one side.",
   },
   {
     part: "head", title: "Balance Your Head", pass: "Head centered and level",
-    note: "Face straight ahead with your chin level. Keep your ears over your shoulders so your neck doesn’t reach forward.",
-    why: "The camera checks tilt and centering. Use the side view to check your forward lean yourself.",
+    note: "Look straight ahead with your chin level. Keep your ears over your shoulders.",
+    why: "The camera checks tilt and centering. Check forward lean yourself.",
   },
 ];
 

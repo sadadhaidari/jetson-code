@@ -19,6 +19,16 @@
       <button data-view="flow"><i data-lucide="monitor"></i>Monitor</button>
       <button id="quickStats" data-go="history" title="Statistics" aria-label="Statistics"><i data-lucide="chart-no-axes-column"></i></button>
       <button data-view="overview" title="Compact Camera" aria-label="Compact Camera"><i data-lucide="minimize-2"></i></button>
+      <button id="mini" title="Minimize to Posture Bar" aria-label="Minimize to Posture Bar"><i data-lucide="panel-top"></i></button>
+      <details id="connection">
+        <summary aria-label="Device Status" title="Device Status"><i data-lucide="cable"></i></summary>
+        <div id="devices" class="toolList">
+        <span>Jetson <strong id="jetson">checking</strong></span>
+        <span>Camera <strong id="camera">unknown</strong></span>
+        <p id="guidance" role="status"></p>
+        <button id="refresh" class="link" aria-label="Refresh Connection" title="Refresh Connection"><i data-lucide="refresh-cw"></i></button>
+        </div>
+      </details>
       <details id="tools">
         <summary aria-label="More Options" title="More Options"><i data-lucide="ellipsis"></i></summary>
         <div class="toolList">
@@ -29,6 +39,7 @@
           <button data-view="calibration"><i data-lucide="scan-face"></i>Calibration</button>
           <button id="tab-placement" aria-controls="placement"><i data-lucide="move-3d"></i>Placement</button>
           <button id="tab-flow" aria-controls="flow"><i data-lucide="workflow"></i>Decision Tree</button>
+          <button id="tab-notifications" aria-controls="notifications"><i data-lucide="bell"></i>Notification Logic</button>
           <button id="tab-motionRules" aria-controls="motionRules"><i data-lucide="list-checks"></i>Movement Rules</button>
           <button id="tab-logPanel" aria-controls="logPanel"><i data-lucide="list-ordered"></i>Decision Log</button>
           <button data-go="settings"><i data-lucide="settings-2"></i>Settings<span id="profileName">Guest</span></button>
@@ -37,9 +48,9 @@
           <button id="ssh"><i data-lucide="terminal"></i>SSH Terminal</button>
         </div>
       </details>
+      <div id="reminder" hidden><span role="status"></span><button id="dismiss" aria-label="Dismiss alert" title="Dismiss"><i data-lucide="x"></i></button></div>
     </header>
     <main class="home" data-page="overview">
-      <div id="reminder" role="status" hidden><span></span><button id="dismiss">Dismiss</button></div>
       <p id="operation-error" role="alert" hidden></p>
       <p id="failure" role="alert" hidden></p>
       <div id="workspace">
@@ -72,15 +83,16 @@
             </div>
             <div class="drawing">
               <div id="motionProgress" aria-hidden="true"><i></i></div>
-            <canvas id="armModel" tabindex="0" hidden aria-label="27-inch monitor and articulated arm. Dashed outline for calibration. Violet for previous positions. Drag or use arrow keys to rotate. Home resets the view."></canvas>
+            <canvas id="armModel" tabindex="0" hidden aria-label="27-inch monitor and articulated arm. Dashed outline for calibration. Light outlines for previous positions. Drag or use arrow keys to rotate. Home resets the view."></canvas>
             <canvas id="armTrail" aria-hidden="true"></canvas>
             <div id="viewNames" aria-hidden="true" hidden><span>Front</span><span>Front Angle</span></div>
-            <div id="travel" hidden aria-label="Screen travel from calibration">
-              <span tabindex="0" data-tip="The dashed outline marks calibration. Violet outlines show recent positions.">Origin</span>
+            <div id="travel" hidden aria-label="Current screen travel from calibration">
+              <strong>Current</strong>
+              <span tabindex="0" data-tip="The dashed outline marks calibration. Lighter outlines show recent positions.">Origin</span>
               <span id="previous" hidden>Previous</span>
-              <span tabindex="0" data-tip="Sideways travel. Positive is right.">X <b id="travelX"></b></span>
-              <span tabindex="0" data-tip="Height change. Positive is up.">Y <b id="travelY"></b></span>
-              <span tabindex="0" data-tip="Depth change. Positive is toward you.">Z <b id="travelZ"></b></span>
+              <span tabindex="0" data-tip="Current sideways travel. Positive is right.">X <b id="travelX"></b></span>
+              <span tabindex="0" data-tip="Current height change. Positive is up.">Y <b id="travelY"></b></span>
+              <span tabindex="0" data-tip="Current depth change. Positive is toward you.">Z <b id="travelZ"></b></span>
             </div>
             <span id="jointPin" aria-hidden="true" hidden></span>
             <svg id="monitorView" viewBox="0 0 520 142" role="img" aria-label="Front and side views of the simulated screen position">
@@ -195,6 +207,11 @@
 
             <p id="flowStatus" role="status" class="visuallyHidden"></p>
           </section>
+          <section id="notifications" class="panel" hidden aria-label="Notification Logic">
+            <div class="row"><strong>Notification Logic</strong><button class="link" id="editAlerts">Settings</button></div>
+            <table><thead><tr><th>Reminder</th><th>Reading</th><th>Decision</th></tr></thead><tbody id="notificationRows"></tbody></table>
+            <p id="delivery" role="status"></p>
+          </section>
           <section id="placement" class="panel" role="region" aria-labelledby="tab-placement" tabindex="0" hidden>
             <div class="row"><h2>Screen Placement</h2><span id="placementStatus"></span></div>
             <table><thead><tr><th>Rule</th><th>Reading</th><th>Goal</th><th>Status</th></tr></thead><tbody id="screenRules"></tbody></table>
@@ -269,12 +286,6 @@
           </div>
         </section>
       </div>
-      <footer id="devices" hidden>
-        <span>Jetson <strong id="jetson">checking</strong></span>
-        <span>Camera <strong id="camera">unknown</strong></span>
-        <p id="guidance" role="status"></p>
-        <button id="refresh" class="link" aria-label="Refresh Connection" title="Refresh Connection"><i data-lucide="refresh-cw"></i></button>
-      </footer>
       <section id="history" hidden>
         <div class="row filters">
           <h2>Session Summary</h2>
@@ -353,10 +364,16 @@
           <p id="profileStatus" role="status">Switching profiles starts a new session.</p>
           <button id="removeProfile" class="link" hidden>Remove Profile</button>
         </div>
-        <h2>App Reminders</h2>
+        <h2>Notifications</h2>
         <div class="panel">
           <label>Break Interval<select id="interval"><option value="15">15 min</option><option value="30">30 min</option><option value="45" selected>45 min</option><option value="60">60 min</option><option value="0">Off</option></select></label>
-          <label>Posture Reminder<select id="remind"><option value="0">Off</option><option value="5">After 5 seconds</option><option value="15">After 15 seconds</option><option value="30">After 30 seconds</option></select></label>
+          <label>Posture Delay<select id="remind"><option value="0">Off</option><option value="5" selected>After 5 seconds</option><option value="15">After 15 seconds</option><option value="30">After 30 seconds</option></select></label>
+          <label>Desktop Alerts<select id="desktopAlerts"><option value="on">On</option><option value="off">In App Only</option></select></label>
+          <label>While Minimized<select id="backgroundTracking"><option value="on">Keep Tracking</option><option value="off">End Session</option></select></label>
+          <label>Alert Sound<select id="alertSound"><option value="on">Soft Chime</option><option value="off">Off</option></select></label>
+          <div class="row"><button id="previewSound" class="link">Test Notification</button><button class="link" id="openLogic">Notification Logic</button></div>
+          <p id="soundIssue" role="status" hidden>Windows could not play the chime.</p>
+          <details id="alertTypes"><summary>Individual Reminders</summary></details>
         </div>
         <h2>Appearance</h2>
         <div class="panel">

@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>EAMA Posture Bar</title>
+  </head>
+  <body>
+    <main>
+    <button id="restore" title="Open EAMA" aria-label="Open EAMA">
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="7" r="4"/><path d="M3 20v-1q0-4 5-4h8q5 0 5 4v1"/></svg>
+      <span role="status">EAMA</span>
+    </button>
+    <button id="quiet" hidden aria-label="Dismiss notification" title="Dismiss"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.6"><path d="M2 2l10 10M12 2 2 12"/></svg></button>
+    </main>
+    <script type="module" src="/src/bar.ts"></script>
+  </body>
+</html>

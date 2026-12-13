@@ -1,10 +1,11 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { setHubVisibility } from "./hub";
+import { poll, setHubVisibility } from "./hub";
 import "./style.css";
 import "./decisions.css";
 import "./workspace.css";
 import "./lessons.css";
+import "./motion.css";
 
 interface DeviceStatus {
   connected: boolean;
@@ -112,16 +113,41 @@ refresh.addEventListener("click", () => void checkStatus());
 document.querySelector("#desktop")!.addEventListener("click", () => void openTool("open_desktop"));
 document.querySelector("#ssh")!.addEventListener("click", () => void openTool("open_ssh"));
 
-document.addEventListener("pointerdown", (event) => {
-  if (event.target instanceof Node && !tools.contains(event.target)) tools.open = false;
-});
-tools.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && tools.open) {
-    tools.open = false;
-    summary.focus();
-  }
-});
-document.addEventListener("visibilitychange", () => setHomeVisibility(!document.hidden));
+const connection = document.querySelector<HTMLDetailsElement>("#connection")!;
+for (const menu of [tools, connection]) {
+  document.addEventListener("pointerdown", event => {
+    if (event.target instanceof Node && !menu.contains(event.target)) menu.open = false;
+  });
+  menu.addEventListener("toggle", () => {
+    if (menu.open) (menu === tools ? connection : tools).open = false;
+  });
+  menu.addEventListener("keydown", event => {
+    if (event.key === "Escape" && menu.open) {
+      menu.open = false;
+      menu.querySelector("summary")!.focus();
+    }
+  });
+}
 
-void listen<boolean>("home-visibility", ({ payload }) => setHomeVisibility(payload));
+const mini = document.querySelector<HTMLButtonElement>("#mini")!;
+mini.onclick = async () => {
+  mini.disabled = true;
+  try {
+    await invoke("minimize_to_bar");
+  } catch {
+    failure.hidden = false;
+    failure.textContent = "Could not open the posture bar.";
+  } finally {
+    mini.disabled = false;
+  }
+};
+
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden && document.querySelector<HTMLSelectElement>("#backgroundTracking")!.value === "on") return;
+  setHomeVisibility(!document.hidden);
+});
+void listen("bar-poll", () => { if (document.hidden) void poll(); });
+void listen<boolean>("home-visibility", ({ payload }) => {
+  setHomeVisibility(payload);
+});
 setHomeVisibility(!document.hidden);

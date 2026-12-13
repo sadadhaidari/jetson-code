@@ -1,0 +1,49 @@
+@media (prefers-reduced-motion: no-preference) {
+  :root { --settle:cubic-bezier(.22,1,.36,1); }
+
+  #navigation { position:relative; isolation:isolate; }
+  #navigation::before {
+    content:""; position:absolute; inset:0 auto 0 0; pointer-events:none; z-index:-1;
+    background:var(--fill); border-radius:9px; opacity:0;
+    width:var(--tabWidth,0px); transform:translateX(var(--tabX,0px));
+    transition:transform .32s var(--settle), width .32s var(--settle), opacity .16s;
+  }
+  #navigation:has([aria-current])::before { opacity:1; }
+  #navigation button[aria-current] { background:transparent; }
+
+  header button,summary,#lessonButtons button,.segments button,button.primary {
+    transition:scale .24s var(--settle), background-color .15s;
+  }
+  :is(header button,summary,#lessonButtons button,.segments button,button.primary):not(:disabled):active {
+    scale:.965; transition-duration:.08s;
+  }
+  header details[open] .toolList {
+    transform-origin:top right; animation:unfold .2s var(--settle);
+  }
+  @keyframes unfold { from { opacity:0; transform:translateY(-4px) scale(.95); } }
+
+  #history,#settings,#tracking,#inspector .panel,#motors,#currentState,
+  #branchList,#alertTypes[open] label,#intervals[open] table {
+    animation:arrive .26s var(--settle);
+  }
+  @keyframes arrive { from { opacity:.35; transform:translateY(7px); } }
+
+  #guide #steps i { overflow:hidden; }
+  #guide #steps i.done { background:var(--fill); }
+  #guide #steps i::before {
+    content:""; display:block; height:100%; border-radius:inherit; background:var(--green);
+    transform:scaleX(0); transform-origin:left; transition:transform .35s var(--settle);
+  }
+  #guide #steps i.done::before { transform:scaleX(1); }
+  #deskScene .cue,#postureRing {
+    transform-box:fill-box; transform-origin:center; animation:focusIn .38s var(--settle);
+  }
+  @keyframes focusIn { from { opacity:.25; scale:.94; } }
+
+  .step,.step span,#notificationRows td {
+    transition:background-color .16s, border-color .16s, color .16s;
+  }
+  #timing i { transition:transform .14s linear; }
+  #reminder { animation:dropIn .32s var(--settle); transform-origin:top; }
+  @keyframes dropIn { from { opacity:0; transform:translate(-50%,-30%) scale(.9,.65); } }
+}

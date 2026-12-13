@@ -1,10 +1,8 @@
 :root {
-  --blue:#205fc9; --green:#08765a; --orange:#99600b; --red:#bf354b;
+  --blue:var(--ink); --green:var(--ink); --orange:var(--sub); --red:var(--ink);
   --tint:color-mix(in srgb,var(--blue) 8%,var(--panel));
 }
-:root[data-theme="dark"] {
-  --blue:#82baff; --green:#6ce2bb; --orange:#ffd18c; --red:#ff92a7;
-}
+
 #inspector { min-width:0; container-type:inline-size; }
 
 #response { display:flex; align-items:center; gap:.5rem; flex-wrap:wrap; padding:.55rem 0; }
@@ -14,9 +12,6 @@
 .explain { padding:.45rem 0; display:flex; align-items:baseline; flex-wrap:wrap; gap:.35rem .8rem; font-size:.88rem; margin-top:.4rem; }
 .explain b { color:var(--sub); }
 .explain span { flex:1; min-width:min(100%,15rem); }
-
-
-
 
 #inspector .panel { padding-top:.45rem; }
 #inspector .panel>.row { font-size:.83rem; color:var(--sub); flex-wrap:wrap; min-height:2.15rem; }
@@ -28,10 +23,10 @@
 #flowChoice { width:auto; font-size:inherit; }
 #runPath,#follow,#scoreSetup { color:var(--blue); }
 #flowMap {
-  position:relative; display:grid; grid-template-columns:1fr 1fr;
-  gap:1.05rem 2rem; margin:.75rem 0;
+  position:relative; display:grid; grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:1.25rem .45rem; margin:1rem 0 .25rem;
 }
-#routes { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; overflow:visible; }
+#routes { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; overflow:hidden; }
 #routes path { fill:none; stroke:color-mix(in srgb,var(--sub) 34%,var(--panel)); stroke-width:1.4; stroke-linecap:round; stroke-linejoin:round; }
 #routes .taken { stroke:var(--blue); stroke-width:2; }
 .step {
@@ -44,13 +39,9 @@
 .step b { display:block; font-weight:630; }
 .step.passed { color:var(--ink); border-color:color-mix(in srgb,var(--blue) 35%,var(--panel)); background:var(--tint); }
 .step.passed span { color:var(--ink); }
-.step.outcome { min-height:3.2rem; border-radius:4px; padding:.3rem; }
 .step:hover,.step[aria-pressed] { outline:2px solid var(--blue); outline-offset:2px; }
-#hold { --active:#935a0b; }
-#wait { --active:#215fc4; }
-#proposal { --active:#08735f; }
-.step.active { background:var(--active); border-color:var(--active); color:white; }
-#timing i { position:absolute; inset:auto 9% 2px; height:3px; border-radius:4px; background:var(--blue); transform-origin:left; }
+.step.active { background:var(--ink); border-color:var(--ink); color:var(--panel); }
+#timing i { position:absolute; inset:auto 5% 3px; height:2px; border-radius:4px; background:var(--blue); transform-origin:left; }
 #flowTip { position:fixed; z-index:12; pointer-events:none; background:var(--ink); color:var(--panel); padding:.65rem .85rem; border-radius:10px; width:max-content; max-width:min(20rem,90vw); font-size:.83rem; line-height:1.48; box-shadow:0 5px 24px #0002; }
 .flowView .panel table { width:100%; margin:.55rem 0; border-collapse:collapse; text-align:right; font-size:.84rem; }
 .flowView .panel :is(td,th),.logLabels,#decisions li { min-height:2.12rem; border-bottom:1px solid var(--line); font-weight:470; padding:.5rem 0; }
@@ -76,11 +67,23 @@
 #gates div { display:flex; align-items:baseline; flex-wrap:wrap; gap:.25rem 1rem; padding:.4rem 0; }
 #gates b { font-weight:600; }
 #timerRule { margin-top:.5rem; }
-.step { grid-column:1; }
-#hold,#wait,#proposal { grid-column:2; }
-#hold { grid-row:3; }
-#wait { grid-row:5; }
-#proposal { grid-row:6; }
+.step { min-width:0; overflow-wrap:anywhere; border-radius:.6rem; }
+.step:not(.outcome) {
+  grid-column:1/-1; margin-inline:1.25rem; min-height:3rem; padding:.6rem .9rem;
+  flex-direction:row; justify-content:space-between; gap:.5rem;
+}
+.step:not(.outcome) b { text-align:left; }
+.step:not(.outcome) span { text-align:right; white-space:pre-line; }
+.step.outcome { padding:.35rem; grid-row:7; min-height:4.6rem; border-radius:.6rem; }
+#hold { grid-column:1; }
+#proposal { grid-column:2; }
+#wait { grid-column:3; }
+@container(max-width:25rem) {
+  .step:not(.outcome) { flex-direction:column; padding:.45rem; gap:.1rem; }
+  .step:not(.outcome) :is(span,b) { text-align:center; }
+  .step.outcome { font-size:.78rem; padding:.35rem .18rem; }
+  .step.outcome span { font-size:.72rem; }
+}
 @media(max-width:60rem) {
   #workspace.flowView:not(.expanded) { grid-template-columns:minmax(0,1fr); }
 
@@ -98,17 +101,9 @@
 #webcamReadings dt { color:var(--sub); font-size:.83rem; }
 #webcamReadings dd { font-size:1.02rem; font-weight:600; }
 #postureScores:has(#webcamReadings:not([hidden])) table { display:none; }
-.posturePath #hold { --active:#47617b; }
-.posturePath #wait { --active:#08735f; }
-.posturePath #proposal { --active:#a04230; }
-#flowMap[data-signal=reminder] #proposal.active,
-#flowMap[data-signal=move] #proposal.active {
-  color:#19212b; border-color:#19212b30; background:var(--lamp);
-}
 .step.active span { color:inherit; }
 
 @container (max-width:26.95rem) {
-
 
   .flowView table { table-layout:auto; }
   .flowView table :is(td,th) { overflow-wrap:anywhere; }
@@ -117,7 +112,6 @@
   #placement table :is(td,th):first-child { width:30%; }
   .flowView .panel table,.flowView .panel thead th,#scoreRows td span { font-size:.76rem; }
 }
-
 
 #flow:has(#branchList:not([hidden])) :is(#flowChoice,#flowSource) { display:none; }
 #flow:has(#branchList:not([hidden])) .flowHead::before { content:"Decision Branches"; margin-right:auto; color:var(--ink); font-weight:600; }

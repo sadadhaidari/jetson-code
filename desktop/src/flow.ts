@@ -203,7 +203,7 @@ function setInput(postureOnly: boolean) {
 
   const names = postureOnly
     ? ["YOLO", "Landmarks", "Reference", "Posture Change", "Limit Check", "Time Since Trigger", "Waiting", "Good Posture", "Adjust Posture"]
-    : ["Camera Input", "Virtual Desk", "Screen Error", "Posture Check", "Axis Selection", "Timing Check", "Hold", "Wait", "Move"];
+    : ["Camera Input", "Position Source", "Screen Offset", "Posture Check", "Axis Selection", "Timing Check", "Hold", "Wait", "Move"];
   ["sense","verify","position","postureGate","axis","timing","hold","wait","proposal"].forEach((id, index) =>
     label(get(id).querySelector("b")!, names[index]));
   get("flowMap").classList.toggle("posturePath", postureOnly);
@@ -289,7 +289,7 @@ export function showFlow(s: Snapshot) {
   const resting = travel.length ? travel.join(", ") : "At Origin";
   const checking = !held && time >= .45;
   const action = d.reason === "head_side_offset" ? "Held for Side Lean"
-    : ready ? "Moving " + move : cooldown ? resting : checking ? "Checking " + name : resting;
+    : ready ? "Planned Move of " + move.toLowerCase() : cooldown ? resting : checking ? "Checking " + name : resting;
   const noteText = d.reason === "near_threshold" ? "Near the cutoff. The timer has paused."
     : held && depthBlocked && d.reason === "within_band_or_axis_not_permitted" ? "A lean keeps the screen at its current depth."
     : held ? why : ready ? path : timer;
@@ -297,14 +297,14 @@ export function showFlow(s: Snapshot) {
   if (postureOnly) return showPosture(s, pose);
   detail("sense",count + " of 5 Points");
   detail("verify",basis);
-  label(get("position").querySelector("b")!,ready ? "Initial Error" : "Screen Error");
-  detail("position",d.error ? "Y " + Math.round(d.error[1]) + "   Z " + Math.round(d.error[2]) + " mm" : "—");
+  label(get("position").querySelector("b")!,ready ? "Initial Offset" : "Screen Offset");
+  detail("position",d.error ? "Height " + Math.round(d.error[1]) + " mm\nDepth " + Math.round(d.error[2]) + " mm" : "—");
   detail("postureGate",stage<3 ? "—" : d.posture==="side_offset" ? "All Axes Blocked" : depthBlocked ? "Depth Blocked" : "Within Reference");
   detail("axis",axis ? name + " " + score : stage >= 4 ? "None Allowed" : "—");
   detail("timing",stage === 5 ? timer : "—");
   detail("hold",held ? holdReason : "If Blocked");
-  detail("wait",outcome === "wait" ? cooldown ? "Cooldown" : "Checking " + name : "If Pending");
-  detail("proposal",ready ? move + " Total" : "If Qualified");
+  detail("wait",outcome === "wait" ? cooldown ? "Cooldown" : "Checking " + name : "Until Stable");
+  detail("proposal",ready ? move : "When Ready");
   explanation = held ? why : ready ? "The direction held for 3 seconds. Proposed move of " + move.toLowerCase() + "." :
     cooldown ? "The last move finished less than 5 seconds ago. This score does not exceed 2×." :
     name + " scored " + score + ". If the direction holds for 3 seconds, the screen can move " + move.toLowerCase() + ".";

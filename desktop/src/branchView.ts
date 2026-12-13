@@ -68,7 +68,7 @@ let previous = new Set<string>();
 export function showBranches(s: Snapshot, stage: number, decision?: Decision | null) {
   const current = activeBranches(s, stage, decision);
   const reminder = document.getElementById("reminder")!;
-  if (!reminder.hidden && reminder.dataset.branch) current.add(reminder.dataset.branch);
+  if (reminder.dataset.branch) current.add(reminder.dataset.branch);
   for (const [key, row] of rows) {
     if (previous.has(key) === current.has(key)) continue;
     row.classList.toggle("current", current.has(key));

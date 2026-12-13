@@ -20,7 +20,7 @@ connect("timing","proposal");
 function drawRoutes() {
   const box = map.getBoundingClientRect();
   if (!box.width) return;
-  const slim = get("verify").offsetTop > get("sense").offsetTop;
+  const fork = get("timing").getBoundingClientRect().bottom - box.top + 6;
   for (const {from,to,line} of lines) {
     const a = get(from).getBoundingClientRect(), b = get(to).getBoundingClientRect();
     const posture = map.classList.contains("posturePath");
@@ -28,18 +28,15 @@ function drawRoutes() {
       : to !== "hold" || from !== "timing" || posture;
     line.style.display = visible ? "" : "none";
     if (!visible) continue;
-    const end = outputs.includes(to);
-    // On narrow windows the diagram turns 90 degrees.
-    const across = slim ? end : !end;
-    const x = a.right - box.left, y = a.bottom - box.top;
-    const cx = x - a.width / 2, cy = y - a.height / 2;
-    const left = b.left - box.left, top = b.top - box.top;
-    const fraction = to === "wait" ? .72 : to === "hold" ? .34 : .5;
-    if (across) {
-      line.setAttribute("d",`M${x} ${cy}H${x+(left-x)*fraction}V${top+b.height/2}H${left-3}m-5 -4l5 4 -5 4`);
-    } else {
-      line.setAttribute("d",`M${cx} ${y}V${y+(top-y)*fraction}H${left+b.width/2}V${top-3}m-4 -5l4 5 4 -5`);
-    }
+    const tip = b.left - box.left + b.width / 2;
+    const bottom = a.bottom - box.top;
+    const center = a.top - box.top + a.height / 2;
+    const lane = to === "hold" ? 3 : box.width - 3;
+    const edge = (to === "hold" ? a.left : a.right) - box.left;
+    const path = to === "hold" || to === "wait"
+      ? "M" + edge + " " + center + "H" + lane + "V" + fork + "H" + tip
+      : "M" + tip + " " + bottom;
+    line.setAttribute("d", path + "V" + (b.top - box.top - 4) + "m-4 -5l4 5 4 -5");
   }
 }
 const resize = new ResizeObserver(drawRoutes);
@@ -57,9 +54,9 @@ export function pulse(start = "") {
     [start, ...lines.filter(edge => edge.from === start && !edge.line.style.display).map(edge => edge.to)];
   path.forEach((id,i) => {
     get(id).animate([
-      {boxShadow:"0 0 0 0 #3885ff00"},
-      {boxShadow:"0 0 0 5px #3885ff4d",offset:.35},
-      {boxShadow:"0 0 0 7px #3885ff00"},
+      {boxShadow:"0 0 0 0 #77736a00"},
+      {boxShadow:"0 0 0 5px #77736a4d",offset:.35},
+      {boxShadow:"0 0 0 7px #77736a00"},
     ],{duration:520,delay:i*175});
   });
 }

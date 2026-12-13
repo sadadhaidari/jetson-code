@@ -2,8 +2,9 @@ import { invoke } from "@tauri-apps/api/core";
 import {
   createIcons, Activity, Camera, ChartNoAxesColumn, ChevronDown, Coffee, Crosshair, Ellipsis,
   Maximize2, Minimize2, Monitor, Pause, Play, ScanFace, Settings2, Square, Terminal,
-  Move3d, Workflow, ListChecks, ListOrdered, RefreshCw,
+  Move3d, Workflow, ListChecks, ListOrdered, RefreshCw, Cable, PanelTop, X, Bell,
 } from "lucide";
+import { updateNotifications, resetNotifications } from "./notifications";
 import { openGuide, leaveGuide } from "./guide";
 import { trendPoints } from "./trend";
 import { totals, isEvent, lengthOf, type Interval } from "./sessionStats";
@@ -12,7 +13,7 @@ import type { Snapshot } from "./hub";
 createIcons({ icons: {
   Activity, Camera, ChartNoAxesColumn, ChevronDown, Coffee, Crosshair, Ellipsis,
   Maximize2, Minimize2, Monitor, Pause, Play, ScanFace, Settings2, Square, Terminal,
-  Move3d, Workflow, ListChecks, ListOrdered, RefreshCw,
+  Move3d, Workflow, ListChecks, ListOrdered, RefreshCw, Cable, PanelTop, X, Bell,
 } });
 
 interface Timeline {
@@ -37,10 +38,10 @@ const names: Record<string, string> = {
   setup: "Calibration",
 };
 const colors: Record<string, string> = {
-  upright: "#12896E", aligned: "#12896E", reclined: "#5982CA", checking: "#DA8C20",
-  slouch: "#E56854", forward: "#C54258", side: "#795CC7", pitch: "#B44585",
-  roll: "#936632", turn: "#5563AB", shoulders: "#AA514A", missing: "#98A5B6",
-  paused: "#BBC1C9", setup: "#489AB1",
+  upright: "#247a66", aligned: "#278675", reclined: "#6982b4", checking: "#dba04d",
+  slouch: "#c55b4f", forward: "#bc5263", side: "#7865b1", pitch: "#b35481",
+  roll: "#996832", turn: "#4b6caa", shoulders: "#b35843", missing: "#a7adb6",
+  paused: "#c8c9ce", setup: "#568fa6",
 };
 const byId = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const select = (id: string) => byId<HTMLSelectElement>(id);
@@ -66,7 +67,7 @@ let revision = 0;
 let lastBreak = 0;
 let breakRequested = false;
 let updateHistory = () => {};
-let lastReminder = "";
+let remainingBreak: number | null = null;
 
 function text(id: string, content: string) {
   const element = byId(id);
@@ -125,6 +126,15 @@ byId("reviewPosture").onclick = () => {
   }
 };
 
+const navigation = byId("navigation");
+function moveSelection() {
+  const active = navigation.querySelector<HTMLElement>("[aria-current]");
+  if (!active || !active.offsetWidth) return;
+  navigation.style.setProperty("--tabX", active.offsetLeft + "px");
+  navigation.style.setProperty("--tabWidth", active.offsetWidth + "px");
+}
+new ResizeObserver(moveSelection).observe(navigation);
+
 function go(view: string, detail = "monitorPanel") {
   if (page === "calibration") leaveGuide();
   const compact = view === "overview";
@@ -155,7 +165,6 @@ function go(view: string, detail = "monitorPanel") {
   byId(view === "overview" ? "currentState" : "readout").prepend(document.querySelector(".condition")!);
   setExpanded(false);
   document.querySelector<HTMLElement>(".transport")!.hidden = !preview;
-  byId("devices").hidden = false;
   for (const id of ["history", "calibration", "settings", "tracking"])
     byId(id).hidden = id !== view;
   byId("currentState").hidden = !compact;
@@ -165,6 +174,7 @@ function go(view: string, detail = "monitorPanel") {
   }
   if (view === "overview") renderOverview();
   if (!compact && !byId("navigation").contains(document.activeElement)) document.querySelector("h1")!.focus();
+  moveSelection();
   window.scrollTo(0, 0);
 }
 
@@ -220,13 +230,13 @@ function format(value: number) {
 export function showReading(snapshot: Snapshot) {
   if (breakRequested && snapshot.state === "paused" && session) {
     lastBreak = breakTime(session).spent;
-    lastReminder = "";
+    remainingBreak = null;
     breakRequested = false;
   }
   const stateChanged = latest.state !== snapshot.state;
   latest = snapshot;
   if (stateChanged) renderOverview();
-  if (snapshot.state !== "live") byId("reminder").hidden = true;
+  updateNotifications(snapshot, remainingBreak);
 }
 
 export function cancelBreak() {
@@ -243,8 +253,8 @@ export function stopTimeline() {
   }
   session = undefined;
   lastBreak = 0;
-  lastReminder = "";
-  byId("reminder").hidden = true;
+  remainingBreak = null;
+  resetNotifications();
   renderOverview();
 }
 
@@ -264,7 +274,9 @@ export function startTimeline() {
       else updateHistory();
     }
     if (!first || page !== "history") renderOverview();
-    checkReminders(result);
+    const time = breakTime(result);
+    remainingBreak = time.interval ? time.remaining : null;
+    updateNotifications(latest, remainingBreak);
   }
   void refresh();
   tick = window.setInterval(refresh, 1000);
@@ -276,31 +288,12 @@ function breakTime(log: Timeline) {
   return { interval, spent, remaining: Math.max(0, interval - (spent - lastBreak)) };
 }
 
-function checkReminders(log: Timeline) {
-  const { interval, remaining } = breakTime(log);
-  const last = log.intervals.at(-1);
-  const delay = Number(select("remind").value);
-  if (latest.state !== "live" || !latest.readings) {
-    byId("reminder").hidden = true;
-    return;
-  }
-  const due = interval && !remaining;
-  const reminder = due
-    ? "Break Due"
-    : last && delay && isEvent(last) && lengthOf(last) >= delay
-      ? "Check your posture (" + names[last.kind] + ")"
-      : "";
-  const key = due ? "break" : reminder + last?.start;
-  byId("reminder").dataset.branch = due ? "breakDue" : "postureDue";
-  if (!reminder) byId("reminder").hidden = true;
-  else if (key !== lastReminder) {
-    byId("reminder").querySelector("span")!.textContent = reminder;
-    byId("reminder").hidden = false;
-    lastReminder = key;
-  }
-}
-
-byId("dismiss").onclick = () => (byId("reminder").hidden = true);
+byId("editAlerts").onclick = () => {
+  go("settings");
+  byId<HTMLDetailsElement>("alertTypes").open = true;
+  byId("alertTypes").scrollIntoView({ block: "nearest" });
+};
+byId("openLogic").onclick = () => go("flow", "notifications");
 byId("breakAction").onclick = () => {
   if (!session || tracking.getAttribute("aria-disabled") === "true") return;
   breakRequested = latest.state !== "paused";
@@ -707,7 +700,7 @@ function preferences() {
   document.documentElement.dataset.theme = select("theme").value;
   document.documentElement.style.fontSize = select("size").value + "px";
   document.documentElement.classList.toggle("large", select("size").value === "19");
-  showReading(latest);
+  updateNotifications(latest, remainingBreak, true);
   renderOverview();
 }
 const settings = document.querySelectorAll<HTMLSelectElement>("#settings select:not(#profile)");
@@ -724,8 +717,10 @@ function restore() {
 for (const control of settings) {
   control.onchange = () => {
     localStorage.setItem(key(control.id), control.value);
-    lastReminder = "";
-    byId("reminder").hidden = true;
+    if (control.id === "interval" && session) {
+      const time = breakTime(session);
+      remainingBreak = time.interval ? time.remaining : null;
+    }
     preferences();
   };
 }

@@ -1,3 +1,4 @@
+mod alerts;
 mod hub;
 mod session;
 mod status;
@@ -124,10 +125,12 @@ fn show_home(app: &AppHandle) {
 pub fn run() {
     tauri::Builder::default()
         .manage(hub::Hub::default())
+        .manage(alerts::Bar::default())
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             show_home(app)
         }))
         .setup(|app| {
+            alerts::create(app)?;
             let open = MenuItem::with_id(app, "open", "Open EAMA", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Quit EAMA", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&open, &quit])?;
@@ -162,10 +165,17 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
+            if window.label() == "bar" {
+                if let WindowEvent::CloseRequested { api, .. } = event {
+                    api.prevent_close();
+                    show_home(window.app_handle());
+                }
+            }
             if window.label() == "home" {
                 if let WindowEvent::CloseRequested { api, .. } = event {
                     if window.hide().is_ok() {
                         api.prevent_close();
+                        alerts::reset(window.app_handle());
                         window.state::<hub::Hub>().stop();
                         let _ = window.emit("home-visibility", false);
                     }
@@ -173,6 +183,12 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            alerts::minimize_to_bar,
+            alerts::restore_home,
+            alerts::bar_status,
+            alerts::show_notification,
+            alerts::dismiss_notification,
+            alerts::play_chime,
             size_workspace,
             read_status,
             open_desktop,

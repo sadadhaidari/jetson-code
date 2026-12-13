@@ -1,0 +1,26 @@
+@font-face {
+  font-family:"M PLUS 2"; font-weight:100 900;
+  src:url("@fontsource-variable/m-plus-2/files/m-plus-2-latin-wght-normal.woff2") format("woff2");
+}
+body { margin:0; display:flex; justify-content:center; }
+main {
+  box-sizing:border-box; flex:none; max-width:100%; overflow:hidden;
+  display:flex; align-items:center; padding:0 14px;
+  color:#fffefa; background:#24231f; height:50px;
+  border-radius:0 0 23px 23px;
+}
+button {
+  background:transparent; color:inherit; border:0; cursor:pointer;
+  font:550 14px/1.35 "M PLUS 2",sans-serif; letter-spacing:-.02em;
+}
+#restore { display:flex; flex:none; white-space:nowrap; gap:11px; align-items:center; text-align:left; min-height:42px; }
+#restore svg { width:20px; height:20px; flex:none; }
+#quiet { flex:none; border-radius:50%; width:28px; height:28px; padding:7px; margin-left:5px; }
+#quiet:hover { background:#ffffff24; }
+button:focus-visible { outline:2px solid white; outline-offset:-2px; }
+.alerting main { background:#191815; }
+@media(prefers-reduced-motion:no-preference) {
+  #quiet { transition:background-color .15s; }
+  .alerting #quiet { animation:reveal .2s .12s backwards; }
+  @keyframes reveal { from { opacity:0; scale:.7; } }
+}
