@@ -204,6 +204,25 @@ class TrackingTests(unittest.TestCase):
         self.assertIs(camera.assessment.reference, saved)
         self.assertIsNone(camera.readyAt)
 
+    def testBriefTiltsDoNotBuildUpToAWarning(self):
+        from postureAssessment import PostureAssessment
+        from hubSession import postureReadings
+
+        engine = PostureAssessment()
+        neutral = {name: 0 for name in engine.postureChecks}
+        engine.reference = {"width": 400, "values": neutral}
+        engine.stream = ("test", "simulation")
+        for frame in range(351):
+            now = frame / 10
+            tilt = 11 if frame % 40 == 0 or frame >= 200 else 7
+            engine.lastAt = now
+            engine.compareReference({**neutral, "head_roll_deg": tilt}, now)
+            elapsed = postureReadings(engine)["timers"]["roll"]
+            self.assertAlmostEqual(elapsed, max(0, now - 20))
+        self.assertEqual(postureReadings(engine)["heldSeconds"], 35)
+        engine.markUnavailable("tracking_lost")
+        self.assertFalse(engine.alertStarts)
+
     def testPostureScores(self):
         from postureAssessment import PostureAssessment
         from hubSession import postureReadings

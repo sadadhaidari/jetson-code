@@ -37,6 +37,7 @@ export interface Decision {
   sideLimit: number | null;
   leanLimit: number | null;
   reminderDelay: number | null;
+  alignmentSeconds?: number | null;
   offset: Record<string,number> | null;
   blockers: string[];
   placement: Record<string, {value:number|null; status:string}>;
@@ -116,8 +117,8 @@ function showLight(d: Decision | null, s: Snapshot) {
   const rgb = d?.rgb?.color_rgb ?? [255, 247, 232];
   const name = signal === "move" ? "Mist Blue" : signal === "reminder" ? "Peach" : "Soft White";
   const reason = signal === "move" ? "A screen adjustment is ready."
-    : signal === "reminder" ? d?.rgb.events.includes("posture_reminder") ? "A lean triggered a reminder."
-      : s.readings?.cause ? metrics[s.readings.cause] + " triggered a reminder." : "A posture reminder is active."
+    : signal === "reminder" ? d?.rgb.events.includes("posture_reminder") ? "The lean passed the lightbar threshold."
+      : s.readings?.cause ? metrics[s.readings.cause] + " passed the lightbar threshold." : "A posture reminder is active."
     : s.state !== "live" ? "Tracking is inactive."
     : s.capturing ? "Recording your reference."
     : !d ? "Waiting for a decision."
@@ -191,7 +192,7 @@ function showPosture(s: Snapshot, pose: ReturnType<typeof webcamPose>) {
     timing: check ? "The timer starts above " + check.limit + " and clears at " + check.reset + " or less." : "The timer checks whether the change lasts five seconds.",
     hold: "Waiting for a valid pose, reference or completed check.",
     wait: "All measured changes must be in range. The light stays white.",
-    proposal: "An active check lasting five seconds triggers a posture reminder.",
+    proposal: "Five seconds marks a sustained change. Settings controls when you get a notification.",
   };
   for (const id in tips) get(id).dataset.tip = tips[id];
   if (stage >= 0) note("Posture", stage < 2 ? missing : check && s.readings?.cause ? check.name + " (" + feedback + ")" : feedback);

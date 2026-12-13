@@ -24,7 +24,7 @@ export const groups: Group[] = [
     ["unknown", "Incomplete readings", "Wait for valid measurements"],
     ["aligned", "Within limits", "Keep checking"],
     ["checking", "Limit crossed", "Check for five seconds"],
-    ["adjust", "Sustained change", "Show a posture reminder"],
+    ["adjust", "Sustained change", "Check the notification delay"],
     ["reset", "At or below 60% of limit", "Reset that posture check"],
     ["breakDue", "Break interval reached", "Show a break reminder"],
     ["postureDue", "Posture alert due", "Show the affected measurement"],

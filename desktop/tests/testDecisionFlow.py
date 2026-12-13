@@ -171,6 +171,13 @@ class CameraSimulationTests(unittest.TestCase):
         self.assertEqual(trace["state"], "cooldown")
         self.assertIsNone(trace["target"])
 
+    def testAlignmentTimerUsesFrameTimeAndClearsOnLoss(self):
+        for _ in range(200):
+            trace = self.step(side=100)
+        self.assertIn("alignment_reminder", trace["rgb"]["events"])
+        self.assertGreater(trace["alignmentSeconds"], 5)
+        self.assertIsNone(self.step(lost=True)["alignmentSeconds"])
+
     def testBodyTravelAndLean(self):
         for _ in range(48):
             trace = self.step(lean=-90)

@@ -10,7 +10,7 @@ The image estimate assumes 63 mm between eyes. To scale the distance readout, fa
 
 The posture bar follows the active screen. Click it to reopen EAMA. Tracking continues when minimized unless you select **End Session** in Settings. Pause keeps your reference. Stop or close the window to end the session.
 
-**Notification Logic** shows each timer and the next reminder. Screen alignment comes first, then posture and breaks. The app uses the calibrated desk estimate when live alignment is unavailable. Posture alerts start after five seconds. Settings controls each reminder. Chimes are at least 30 seconds apart.
+**Notification Logic** shows each timer and the next reminder. Screen alignment comes first, then posture and breaks. The app uses the calibrated desk estimate when live alignment is unavailable. The default delay is 15 seconds. A warning lasts up to six seconds. The same check must clear for ten seconds before it can warn again. Alerts are at least one minute apart. Chimes are at least five minutes apart.
 
 **Posture** shows which checks passed. Stereo checks need valid OAK-D readings. **Statistics** shows time aligned, events and sideways shift. Tracked time excludes pauses, setup and missing readings. The app keeps up to 12 past sessions per profile until you quit.
 

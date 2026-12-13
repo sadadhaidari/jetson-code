@@ -173,7 +173,7 @@ function renderMeasurements(snapshot: Snapshot) {
   document.getElementById("guided")!.hidden = !!snapshot.capturing;
   scoreNote.hidden = !measured;
   label(scoreNote, "A score of 1× equals the limit.");
-  scoreNote.title = "Over the limit for five seconds triggers a reminder. At 0.60× the check resets.";
+  scoreNote.title = "Five seconds over the limit marks a sustained change. At 60% of the limit the check resets.";
 }
 
 let nextReading = 0;

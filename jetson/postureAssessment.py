@@ -46,6 +46,7 @@ class PostureAssessment:
         self.mode = "model_estimate"
         self.up = None
         self.timers = {}
+        self.alertStarts = {}
         self.result = self.buildResult("unavailable", "tracking_lost")
 
     def buildResult(self, state, reason, measurements=None, progress=0):
@@ -113,12 +114,14 @@ class PostureAssessment:
         self.capture = []
         self.reference = None
         self.timers.clear()
+        self.alertStarts.clear()
         self.up = self.up or [0, -1, 0]
         self.result = self.buildResult("calibrating", "collecting_reference")
         return {"status": "collecting"}
 
     def markUnavailable(self, reason):
         self.timers.clear()
+        self.alertStarts.clear()
         if self.capture is not None:
             self.capture = []
         self.result = self.buildResult("unavailable", reason)
@@ -146,6 +149,7 @@ class PostureAssessment:
         ):
             self.reference, self.capture, self.up = None, None, None
             self.timers.clear()
+            self.alertStarts.clear()
             self.lastFrame = self.lastAt = None
         self.stream, self.mode = identity, mode
         if self.lastFrame == frame:
@@ -154,6 +158,7 @@ class PostureAssessment:
             now < self.lastAt or now - self.lastAt > 0.5
         ):
             self.timers.clear()
+            self.alertStarts.clear()
             if self.capture is not None:
                 self.capture = []
             if now < self.lastAt:
@@ -279,6 +284,11 @@ class PostureAssessment:
             if not isFiniteNumber(change):
                 return self.markUnavailable("landmark_geometry_changed")
             metric["score"] = abs(change) / metric["enter"]
+            # The score has a lower recovery limit. Only time above the full limit counts for alerts.
+            if abs(change) > metric["enter"] + 1e-12:
+                self.alertStarts.setdefault(name, now)
+            else:
+                self.alertStarts.pop(name, None)
             limit = metric["exit"] if name in self.timers else metric["enter"]
             if abs(change) > limit + 1e-12:
                 started = self.timers.setdefault(name, now)

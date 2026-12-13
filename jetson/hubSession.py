@@ -24,8 +24,10 @@ def postureReadings(assessment):
         "shoulder_tilt_deg": "shoulders",
     }
     readings = {"cause": names.get(result["reason"]), "scores": {}, "dwellSeconds": assessment.dwellSeconds}
-    readings["timers"] = {names[key]: assessment.lastAt - start
-                          for key, start in assessment.timers.items() if key in names}
+    readings["timers"] = {
+        names[key]: assessment.lastAt - assessment.alertStarts.get(key, assessment.lastAt)
+        for key in assessment.timers if key in names
+    }
     started = assessment.timers.get(result["reason"])
     if started is not None:
         readings["heldSeconds"] = round(assessment.lastAt - started, 2)
