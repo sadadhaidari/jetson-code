@@ -5,6 +5,7 @@ from unittest.mock import Mock, patch
 import numpy as np
 
 from depthPosture import DepthPosture, depthLandmarks
+from hubSession import cameraAnchors
 from tracking import Tracking
 from movement import loadMovement, modelPoints, MovementWindow
 
@@ -18,6 +19,21 @@ def sample(frame):
 
 
 class TrackingTests(unittest.TestCase):
+    def testOptionalEarsStayOutOfControlPoints(self):
+        row = Mock()
+        row.cpu.return_value.numpy.return_value = [[0, 0, 0]] * 3 + [[60, 20, .95], [40, 20, .2]]
+        keys = Mock(data=[row])
+        keys.__len__ = lambda self: 1
+        result = SimpleNamespace(keypoints=keys, orig_shape=(50, 100))
+        points = sample(1)
+        preview = cameraAnchors(result, points)
+        self.assertEqual(preview["leftEar"], [.6, .4])
+        self.assertNotIn("rightEar", preview)
+        self.assertEqual(tuple(points), modelPoints)
+        keys.__len__ = lambda self: 2
+        self.assertNotIn("leftEar", cameraAnchors(result, points))
+
+
     @patch("tracking.loadMovement", return_value=None)
     def testFreshFrames(self, load):
         row = Mock()

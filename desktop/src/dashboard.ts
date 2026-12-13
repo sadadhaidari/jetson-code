@@ -126,7 +126,7 @@ byId("reviewPosture").onclick = () => {
 };
 
 function go(view: string, detail = "monitorPanel") {
-  if (page === "calibration" && view !== page) leaveGuide();
+  if (page === "calibration") leaveGuide();
   const compact = view === "overview";
   if (compact !== (page === "overview")) {
     void invoke("size_workspace", { compact }).catch(console.warn);
@@ -204,6 +204,7 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-view],[
   button.onclick = () => {
     go(button.dataset.view ?? button.dataset.go!);
     if (button.id === "scoreSetup") openGuide("flow");
+    else if (button.dataset.view === "calibration" && !latest.hasReference) openGuide();
   };
 }
 byId("expand").onclick = () => setExpanded(!workspace.classList.contains("expanded"));
@@ -775,4 +776,5 @@ remove.onclick = () => {
   sessions.delete(id);
 };
 restore();
-go("overview");
+go("calibration");
+openGuide();

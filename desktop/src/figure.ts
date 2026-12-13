@@ -65,6 +65,11 @@ export function drawOverlay(a?: Anchors | null, image?: HTMLImageElement, origin
   const pixel = ([x, y]: Point) => [x * overlay.width, y * overlay.height];
   ctx.shadowBlur = 4;
   ctx.shadowColor = "#000";
+  if (document.querySelector("#guide[data-lesson]")) {
+    for (const ear of [a.leftEar, a.rightEar]) {
+      if (ear) marks(ctx, [pixel(ear)], 2.5);
+    }
+  }
   for (const group of [
     [a.rightEye, a.nose, a.leftEye],
     [a.rightShoulder, a.leftShoulder],

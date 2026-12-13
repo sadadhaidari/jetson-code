@@ -4,6 +4,7 @@ import { setHubVisibility } from "./hub";
 import "./style.css";
 import "./decisions.css";
 import "./workspace.css";
+import "./lessons.css";
 
 interface DeviceStatus {
   connected: boolean;

@@ -1,0 +1,87 @@
+#lessonCopy { display:flex; flex-direction:column; gap:.85rem; min-width:0; flex:1; }
+#lessonName { font-weight:600; color:var(--green); font-size:.94rem; }
+#lessonButtons { display:flex; align-items:center; gap:1rem; flex-wrap:wrap; }
+#lessonButtons button { min-height:2.55rem; padding-inline:1.4rem; font-weight:600; font-size:1rem; }
+#lessonButtons :is(#next,#skip) { margin-left:auto; min-width:7rem; }
+#lessonButtons #next:disabled { color:var(--sub); background:var(--control); opacity:1; }
+#stepTitle:focus { outline:0; }
+#guide #stepNote { font-size:1.04rem; color:var(--ink); max-width:27rem; }
+#guide #stepCount { font-size:.94rem; font-weight:550; }
+#guide #steps { gap:.35rem; }
+#guide #steps i { height:6px; border-radius:3px; }
+#guide #steps .done { background:var(--green); }
+#guide #next { background:var(--green); }
+#guide #scanIcon { --accent:var(--green); }
+#guide #checks { flex-wrap:wrap; justify-content:center; }
+#coach:has(.drawing) { gap:.35rem; }
+#coach:has(.drawing) #stepTitle { margin:.65rem 0 0; }
+#coach:has(.drawing) #stepNote { max-width:none; }
+body:has(#guide[data-lesson]) { background:var(--panel); }
+body:not(.compact) #workspace:has(#guide[data-lesson]) {
+  min-height:calc(100dvh - 9rem);
+  grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);
+  align-items:center;
+  gap:4vw;
+  max-width:76rem;
+  margin:auto;
+  padding:1rem 3.5vw;
+}
+#workspace:has(#guide[data-lesson]) #cameraPane { box-shadow:none; }
+#workspace:has(#guide[data-lesson]) #splitter,
+#deskPose:not([hidden]) + #cameraPane { display:none; }
+body:not(.compact) #calibration:has(#guide[data-lesson]) { padding:0; box-shadow:none; align-self:center; }
+#guide[data-lesson] { padding:0; }
+#guide[data-lesson] #lessonCopy { min-height:min(49vh,24rem); gap:1rem; }
+#guide[data-lesson] #coach { padding:1.3rem 0; text-align:left; align-items:stretch; justify-content:flex-start; }
+#guide[data-lesson] #stepTitle { font-size:clamp(1.8rem,3vw,2.45rem); margin:0 0 .7rem; line-height:1.12; }
+#guide[data-lesson] #stepNote,#whyStep { font-size:1.13rem; line-height:1.55; color:var(--sub); text-wrap:pretty; max-width:none; }
+#whyStep { margin-top:.6rem; }
+#guideDistance { margin-top:.6rem; font-size:.95rem; color:var(--sub); }
+#lessonButtons #swapLesson { padding:0 .2rem; color:var(--sub); font-size:.94rem; }
+#lessonButtons button:not(.link) { min-width:7rem; min-height:3rem; border-radius:10px; }
+#deskScene { width:100%; max-height:74vh; display:block; }
+#deskScene .cue { display:none; }
+#coach #deskScene { height:auto; width:8rem; border-radius:50%; margin:0 0 1.1rem; }
+#workspace:has([data-lesson=head]) .headCue,
+#workspace:has([data-lesson=seat]) .seatCue,
+#workspace:has([data-lesson=back]) .backCue,
+#workspace:has([data-lesson=hands]) .handsCue,
+#workspace:has([data-lesson=screen]) .screenCue,
+#workspace:has([data-lesson=comfort]) .comfortCue { display:block; }
+#workspace:has([data-lesson]) .previewFrame { border-radius:.85rem; }
+#workspace:has([data-lesson]) #cameraTitle { padding-inline:0; border:0; }
+body:not(.compact) #workspace:has([data-lesson]) .cameraBar { padding-inline:0; }
+#cameraTitle:has(#guideFeedback:not([hidden])) #readout,
+#workspace:has(#guide:not([hidden])) :is(#nextAction,#reviewPosture,#expand) { display:none; }
+#workspace:has(#guide:not([hidden])) #cameraTitle { min-height:2.65rem; height:auto; padding-block:.45rem; }
+#guideFeedback { margin-left:auto; color:var(--sub); text-align:right; line-height:1.15; }
+#cameraPane:has(.matched) #guideFeedback { color:var(--green); }
+#cameraPane:has(.matched) #guideFeedback::before { content:"✓"; margin-right:.35rem; }
+.previewFrame.matched::after {
+  content:""; position:absolute; inset:0; pointer-events:none;
+  box-shadow:inset 0 0 0 5px #24bc80,inset 0 0 0 6px #123d2d66;
+}
+@media (prefers-reduced-motion:no-preference) {
+  .previewFrame.matched::after { animation:match .22s ease-out; }
+  @keyframes match { from { opacity:0; } }
+}
+@media(max-width:60rem) {
+  body:not(.compact) #workspace:has(#guide[data-lesson]) {
+    grid-template-columns:minmax(0,1fr); max-width:38rem; gap:1rem;
+    align-content:center; padding:.35rem;
+  }
+  #deskScene { max-height:clamp(13rem,40vh,23rem); }
+  #guide[data-lesson] #lessonCopy { min-height:0; gap:.7rem; }
+  #guide[data-lesson] #coach { padding:.45rem 0; }
+  #guide[data-lesson] #stepNote,#whyStep { font-size:1.01rem; }
+  .home[data-page=calibration] .previewFrame { height:min(46vw,34vh); aspect-ratio:auto; }
+  #coach #deskScene { width:5rem; }
+}
+@media(max-width:35rem) {
+  #lessonButtons { flex-wrap:wrap; gap:.45rem; }
+  #lessonButtons button:not(.link) { min-width:0; padding-inline:.7rem; min-height:2.55rem; }
+  #guide #coach { padding-inline:0; }
+  #guide[data-lesson] #stepTitle { font-size:1.5rem; }
+  #guide #stepNote { font-size:.98rem; }
+  #guideFeedback { font-size:.79rem; }
+}

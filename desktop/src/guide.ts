@@ -1,9 +1,22 @@
 import type { Snapshot } from "./hub";
+import { cameraCheck, lessons, SteadyPose } from "./lessons";
+import deskPose from "./deskPose.svg?raw";
 
 const el = (id: string) => document.getElementById(id)!;
 const next = el("next") as HTMLButtonElement;
 const guide = el("guide");
+const swap = el("swapLesson");
 const drawing = document.querySelector<HTMLElement>(".drawing")!;
+const illustration = el("deskPose");
+illustration.innerHTML = deskPose;
+el("steps").replaceChildren(...lessons.map(() => document.createElement("i")));
+
+const frame = lessons.length + 1;
+const scan = frame + 1;
+const saved = scan + 1;
+const preview = document.querySelector<HTMLElement>(".previewFrame")!;
+const feedback = el("guideFeedback");
+let stable = new SteadyPose();
 let returnView = "overview";
 let step = 0;
 let latest: Snapshot = { state: "off" };
@@ -12,69 +25,123 @@ let trouble = "";
 let pending = 0;
 let cancelCapture = () => {};
 
+function set(id: string, value: string) {
+  if (el(id).textContent !== value) el(id).textContent = value;
+}
+
+function showLessonCamera(visible: boolean) {
+  const head = guide.dataset.lesson === "head";
+  if (head) el("coach").prepend(illustration);
+  else el("cameraPane").before(illustration);
+  el("deskScene").setAttribute("viewBox", head ? "94 34 184 190" : "0 0 540 540");
+  illustration.hidden = visible && !head;
+  swap.querySelector("span")!.textContent = visible ? "Illustration" : "Camera";
+}
+
 function show(number: number) {
   step = number;
+  stable = new SteadyPose();
+  preview.classList.remove("matched");
+  feedback.hidden = true;
   trouble = "";
   started = false;
   window.clearTimeout(pending);
   pending = 0;
   guide.hidden = !step;
-  // Show the same calibrated arm here and in Monitor.
-  if (step === 4) {
+  el("readings").hidden = !!step;
+  const lesson = lessons[step - 1];
+  if (lesson) guide.dataset.lesson = lesson.part;
+  else delete guide.dataset.lesson;
+  if (step === saved) {
     el("coach").prepend(drawing);
     el("angle").querySelector("button")!.click();
   } else if (guide.contains(drawing)) {
     el("response").before(drawing);
   }
-  el("scanIcon").hidden = step === 4;
-  el("readings").hidden = !!step;
+  swap.hidden = !lesson || !!lesson.pass;
+  showLessonCamera(swap.hidden);
+  if (!step) return;
+  el("steps").hidden = !lesson;
+  el("checks").hidden = step !== frame;
+  el("scanIcon").hidden = !!lesson || step === saved;
+  el("scanIcon").classList.toggle("countdown", step === scan);
+  el("remaining").hidden = step !== scan;
+  el("back").hidden = step === 1 || step >= scan;
+  el("skip").hidden = step !== scan;
+  el("next").hidden = step === scan;
+  set("stepCount", lesson ? "Step " + step + " of " + lessons.length : step === saved ? "Complete" : "Camera Setup");
+  el("lessonName").hidden = !lesson;
+  el("whyStep").hidden = !lesson;
+  el("guideDistance").hidden = true;
+  if (lesson) {
+    set("lessonName", lesson.pass ? "Camera Check" : "Guided Calibration");
+    set("stepTitle", lesson.title);
+    set("stepNote", lesson.note);
+    set("whyStep", lesson.why);
+    set("next", lesson.pass ? "Continue" : lessons[step]?.pass ? "Open Camera" : "Next");
+  } else {
+    set("stepTitle", step === frame ? "Check Your Position" : step === scan ? "Hold Still" : "Starting Position Saved");
+    set("next", step === frame ? "Start 8-Second Scan" : "Done");
+  }
+  if (step === saved) set("stepNote", "The green cross marks the center of your screen at calibration.");
+  Array.from(el("steps").children).forEach((bar, i) => bar.classList.toggle("done", i < step));
+  next.disabled = false;
   updateGuide(latest);
-}
-
-function finish() {
-  if (step === 3 && (latest.capturing || started || pending)) cancelCapture();
-  show(0);
-  el("guided").focus();
+  el("stepTitle").focus({ preventScroll: true });
+  if (lesson) window.scrollTo(0, 0);
+  else guide.scrollIntoView({ block: "nearest" });
 }
 
 export function resetGuide() {
   latest = { state: "off" };
-  show(0);
+  if (step >= frame) show(frame);
+  else updateGuide(latest);
 }
 
 export function openGuide(view = "overview") {
   returnView = view;
   show(1);
-  el("skip").focus();
 }
 
 export function leaveGuide() {
-  if (step) finish();
+  if (step === scan) cancelCapture();
+  show(0);
 }
 
-export function setupGuide(start: () => void, cancel: () => void) {
+export function setupGuide(start: () => void, cancel: () => void, openCamera: () => void) {
   cancelCapture = cancel;
+  swap.onclick = () => {
+    const showCamera = !illustration.hidden;
+    showLessonCamera(showCamera);
+    if (showCamera) openCamera();
+  };
   el("guided").onclick = () => openGuide();
-  el("skip").onclick = finish;
+  el("skip").onclick = () => {
+    if (step !== scan) return;
+    cancelCapture();
+    show(frame);
+  };
   el("back").onclick = () => {
-    if (step === 3) cancelCapture();
-    show(step - 1);
+    if (step > 1 && step <= frame) show(step - 1);
   };
   next.onclick = () => {
-    if (step === 1) show(2);
-    else if (step === 2) {
-      show(3);
+    updateGuide(latest);
+    if (next.disabled) return;
+    if (step > 0 && step < frame) {
+      show(step + 1);
+      if (lessons[step - 1]?.part === "face") openCamera();
+    } else if (step === frame && !cameraCheck(latest, "head")) {
+      show(scan);
       start();
       pending = window.setTimeout(() => {
-        if (step === 3 && !started) {
+        if (step === scan && !started) {
           cancelCapture();
-          show(2);
+          show(frame);
           trouble = latest.notice || "The scan did not start. Try again.";
           updateGuide(latest);
         }
       }, 3500);
-    } else if (step === 4) {
-      finish();
+    } else if (step === saved) {
       document.querySelector<HTMLButtonElement>(`[data-view="${returnView}"]`)!.click();
     }
   };
@@ -82,69 +149,50 @@ export function setupGuide(start: () => void, cancel: () => void) {
 
 export function updateGuide(s: Snapshot) {
   latest = s;
-  if (!step) return;
-  const a = s.anchors;
-  const face = !!(a?.rightEye && a.leftEye && a.nose);
-  const shoulders = !!(a?.rightShoulder && a.leftShoulder);
-  const live = s.state === "live";
-  const ready = live && face && shoulders && s.ready && !s.capturing;
-  if (step === 3 && s.state !== "waiting") {
+  if (step === scan) {
     if (s.capturing || s.posture === "calibrating") {
       started = true;
       window.clearTimeout(pending);
-    } else if (started || s.state === "paused" || s.state === "failed") {
-      if (started && live && s.hasReference && s.decision?.simulation?.imageOrigin && !s.notice) {
-        show(4);
+    } else if (s.state !== "waiting" && (started || s.state === "paused" || s.state === "failed")) {
+      if (started && s.state === "live" && s.hasReference && s.decision?.simulation?.imageOrigin && !s.notice) {
+        show(saved);
         return;
       }
-      show(2);
+      show(frame);
       trouble = s.notice || (s.hasReference && !s.decision?.simulation?.imageOrigin
         ? "Face the camera and scan again to set the screen origin."
         : "The scan stopped. Hold still and try again.");
     }
   }
-  function guidance() {
-    if (s.state === "paused") return "Resume tracking to continue.";
-    if (s.state === "starting") return "Opening the camera…";
-    if (s.state === "waiting") return "Waiting for the camera…";
-    if (!live) return "Open the preview to continue.";
-    if (a && a.people > 1) return "Keep just one person in the frame.";
-    if (!face) return "Look at the camera. Keep your nose and both eyes in view.";
-    if (!shoulders) return "Move back until both shoulders fit.";
-    if (!s.ready) return "Hold still while the camera checks your pose.";
-    return "";
+  const a = s.anchors;
+  const single = s.state === "live" && a?.people === 1;
+  const lesson = lessons[step - 1];
+  if (lesson?.pass || step === frame) {
+    const help = cameraCheck(s, lesson?.part ?? "head");
+    const matched = stable.update(s.frameId ?? 0, !help, performance.now());
+    next.disabled = !matched;
+    preview.classList.toggle("matched", matched);
+    feedback.hidden = false;
+    const ready = lesson?.pass ?? "Ready to scan";
+    set("guideFeedback", help || (matched ? ready : "Hold steady…"));
   }
-  const help = guidance();
-  const progress = s.progress ?? 0;
-  const titles = ["", "Get in Frame", "Set Your Posture", "Hold Still", "Origin Saved"];
-  const notes = [
-    "",
-    help || "Ready.",
-    help || trouble || "Relax your shoulders and look straight ahead.",
-    !live || !face || !shoulders || s.posture === "unavailable"
-      ? "Return to the frame to restart."
-      : "Keep still.",
-    "The dashed outline marks your starting position.",
-  ];
-  function set(id: string, value: string) {
-    if (el(id).textContent !== value) el(id).textContent = value;
+  if (lesson?.part === "screen") {
+    const distance = s.state === "live" ? s.tracking?.distance : null;
+    const mm = distance?.stereoMm ?? distance?.imageMm;
+    el("guideDistance").hidden = !mm;
+    if (mm) set("guideDistance", (distance?.stereoMm ? "Camera distance" : "Estimated camera distance") + " is " + Math.round(mm / 10) + " cm. Use this only if the camera sits at the screen.");
   }
-  set("stepCount", step === 4 ? "Complete" : "Step " + step + " of 3");
-  set("stepTitle", titles[step]);
-  set("stepNote", notes[step]);
-  set("next", ["", "Continue", "Start 8-second scan", "Scanning…", "Done"][step]);
-  set("skip", step === 3 ? "Cancel" : "Skip");
-  el("skip").hidden = step === 4;
-  next.disabled = step < 3 ? !ready : step === 3;
-  el("back").hidden = step !== 2;
-  el("checks").hidden = step !== 1;
-  el("headCheck").classList.toggle("found", live && (!!(a?.rightEye && a.leftEye)));
-  el("noseCheck").classList.toggle("found", live && (!!a?.nose));
-  el("shoulderCheck").classList.toggle("found", live && shoulders);
-  const ring = el("scanIcon");
-  ring.classList.toggle("countdown", step >= 3);
-  ring.style.setProperty("--progress", (step === 4 ? 100 : step === 3 ? progress : 0) + "%");
-  el("remaining").hidden = step < 3;
-  set("remaining", step === 4 ? "✓" : Math.max(1, Math.ceil((100 - progress) * 0.08)) + " s");
-  Array.from(el("steps").children).forEach((node, i) => node.classList.toggle("done", i < step));
+  if (step === frame) {
+    set("stepNote", trouble || "Keep this posture for eight seconds. Start when you’re comfortable.");
+    el("headCheck").classList.toggle("found", single && !!(a.rightEye && a.leftEye));
+    el("noseCheck").classList.toggle("found", single && !!a.nose);
+    el("shoulderCheck").classList.toggle("found", single && !!(a.rightShoulder && a.leftShoulder));
+  }
+  if (step === scan) {
+    const progress = s.progress ?? 0;
+    el("scanIcon").style.setProperty("--progress", progress + "%");
+    set("remaining", Math.max(1, Math.ceil((100 - progress) * .08)) + " s");
+    const visible = single && a.rightEye && a.leftEye && a.nose && a.leftShoulder && a.rightShoulder;
+    set("stepNote", visible ? "Look straight ahead and breathe normally." : "Bring your face and shoulders back into view.");
+  }
 }

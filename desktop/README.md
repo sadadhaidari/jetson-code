@@ -1,6 +1,6 @@
 # EAMA Desktop
 
-Open **Monitor** and choose **Calibrate**. Follow the guide and hold still for eight seconds. The cross marks your starting eye position.
+Follow the [desk setup guide](https://www.osha.gov/etools/computer-workstations/checklists/evaluation). You can open the camera at any step. Keep your face and shoulders in view for the last three checks. A green border means the current check passed. Then start the eight-second scan. The cross marks your starting eye position. Use **Monitor → Recalibrate** to repeat the guide.
 
 The front and angled views show the same simulated 27-inch monitor. The dashed outline marks calibration. Violet outlines show previous positions and fade over 12 seconds. X shows sideways travel, Y shows height and Z shows depth. The decision loop currently moves the screen in Y and Z. Drag to rotate. Press Home to restore both views.
 

@@ -57,6 +57,13 @@ export function monitorTrail(canvas: HTMLCanvasElement) {
           pen.lineTo(...project([x + w, y + h, z]));
           pen.lineTo(...project([x - w, y + h, z]));
           pen.closePath();
+          if (origin) {
+            pen.save();
+            pen.lineWidth = 3.6;
+            pen.strokeStyle = dark ? "#162632" : "#ffffff";
+            pen.stroke();
+            pen.restore();
+          }
           pen.moveTo(...project(pose.shoulder));
           pen.lineTo(...project(pose.elbow));
           pen.lineTo(...project(pose.wrist));
@@ -66,6 +73,8 @@ export function monitorTrail(canvas: HTMLCanvasElement) {
             const [cx, cy] = project(pose.screen);
             pen.beginPath();
             pen.setLineDash([]);
+            pen.globalAlpha = 1;
+            pen.lineWidth = 2;
             pen.moveTo(cx - 6, cy);
             pen.lineTo(cx + 6, cy);
             pen.moveTo(cx, cy - 6);

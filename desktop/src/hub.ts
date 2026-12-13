@@ -4,6 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { drawOverlay } from "./figure";
 import { updateMonitor, resetMonitor } from "./monitorView";
 import type { Anchors } from "./pose";
+import { cameraCheck } from "./lessons";
 import { resetGuide, setupGuide, updateGuide } from "./guide";
 import { cancelBreak, showReading, startTimeline, stopTimeline } from "./dashboard";
 import { metrics } from "./webcam";
@@ -89,7 +90,7 @@ const rows = (Object.keys(metrics) as Metric[]).map((key) => {
 
 const postureLabels: Record<string, string> = {
   unavailable: "Looking for You",
-  uncalibrated: "Ready to Calibrate",
+  uncalibrated: "In View",
   calibrating: "Hold Still",
   aligned: "Good Posture",
   checking: "Checking Posture",
@@ -204,7 +205,8 @@ function render(snapshot: Snapshot, decoded?: HTMLImageElement) {
     : decision?.state === "qualifying" && (decision.seconds ?? 0) >= .45 ? Math.min(1, decision.seconds! / 3) : 0;
   document.querySelector<HTMLElement>("#motionProgress i")!.style.transform = "scaleX(" + progressValue + ")";
   // Keep the camera and drawing live. Refresh the numbers together twice a second.
-  const key = [state, paused, calibrating, snapshot.hasReference, snapshot.notice,
+  const checkFrame = snapshot.posture === "uncalibrated" && !!cameraCheck(snapshot);
+  const key = [state, paused, calibrating, checkFrame, snapshot.hasReference, snapshot.notice,
     decision?.state === "candidate_ready"].join();
   const refresh = key !== readingState || performance.now() >= nextReading;
   if (refresh) {
@@ -238,7 +240,7 @@ function render(snapshot: Snapshot, decoded?: HTMLImageElement) {
   sourceLabel.hidden = !active;
   label(sourceLabel, paused ? "Paused" : hasDepth ? "Depth Available" : snapshot.tracking?.distance?.stereoMm ? "Eye Depth" : "2D");
   if (refresh) {
-    const verdict = snapshot.hasReference && snapshot.posture === "unavailable"
+    const verdict = checkFrame ? "Check Frame" : snapshot.hasReference && snapshot.posture === "unavailable"
       ? "Tracking Lost" : postureLabels[snapshot.posture ?? ""] ?? "";
     const status = { off: "Stopped", starting: "Starting", waiting: "Waiting for Camera", failed: "Unavailable" };
     label(posture, paused ? "Paused" : active ? (verdict || "Tracking") : status[state]);
@@ -352,7 +354,7 @@ async function send(action: Action, button: HTMLButtonElement) {
   }
 }
 
-let resumeOnShow = true;
+let resumeOnShow = false;
 export function setHubVisibility(value: boolean) {
   if (value === visible) return;
   if (!value) resumeOnShow = current.state !== "off" && current.state !== "failed";
@@ -380,9 +382,12 @@ setupGuide(
     await scanRequest;
     if (session === generation) await send("cancel", document.querySelector<HTMLButtonElement>("#skip")!);
   },
+  () => {
+    if (!busy && (current.state === "off" || current.state === "failed")) void changePreview(true);
+  },
 );
 document.addEventListener("profileChange", () => {
   const wasLive = visible && current.state === "live";
   void changePreview(visible && wasLive);
 });
-if (!document.hidden) void changePreview(true);
+render(current);

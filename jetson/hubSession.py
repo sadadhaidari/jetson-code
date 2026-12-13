@@ -50,6 +50,13 @@ def cameraAnchors(result, points):
     anchors = {"people": people, "aspect": width / height}
     for name, point in points.items():
         anchors[name] = [point["x"], point["y"]]
+    # Optional ear markers belong to the preview, outside the five control points.
+    if people == 1 and points:
+        rows = result.keypoints.data[0].cpu().numpy()
+        for name, index in (("leftEar", 3), ("rightEar", 4)):
+            x, y, confidence = map(float, rows[index])
+            if 0.7 <= confidence <= 1 and 0 <= x < width and 0 <= y < height:
+                anchors[name] = [x / width, y / height]
     return anchors
 
 
