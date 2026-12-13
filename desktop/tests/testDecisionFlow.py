@@ -114,7 +114,10 @@ class FlowTests(unittest.TestCase):
         result = flow.update(data)
         self.assertEqual(result["reason"], "person_identity_uncertain")
         self.assertIsNone(result["target"])
-        data.update(frame=4, ageMs=530)
+        self.assertEqual(result["rgb"]["signal"], "neutral")
+        data.update(frame=4)
+        self.assertEqual(flow.update(data, "adjust")["rgb"]["signal"], "reminder")
+        data.update(frame=5, ageMs=530)
         self.assertEqual(flow.update(data)["state"], "hold")
 
 

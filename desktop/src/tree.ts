@@ -14,6 +14,7 @@ for (let i=0;i<stages.length-1;i++) {
 }
 connect("timing","hold");
 connect("timing","wait");
+connect("axis","wait");
 connect("timing","proposal");
 
 function drawRoutes() {
@@ -22,8 +23,9 @@ function drawRoutes() {
   const slim = get("verify").offsetTop > get("sense").offsetTop;
   for (const {from,to,line} of lines) {
     const a = get(from).getBoundingClientRect(), b = get(to).getBoundingClientRect();
-    const postureBranch = from === "timing" && to === "hold";
-    const visible = !postureBranch || map.classList.contains("posturePath");
+    const posture = map.classList.contains("posturePath");
+    const visible = to === "wait" ? from === (posture ? "axis" : "timing")
+      : to !== "hold" || from !== "timing" || posture;
     line.style.display = visible ? "" : "none";
     if (!visible) continue;
     const end = outputs.includes(to);
@@ -102,10 +104,15 @@ export function showTip() {
     const r = button.getBoundingClientRect();
     const x = r.left + (r.width-tip.offsetWidth)/2;
     tip.style.left = Math.max(8,Math.min(x,innerWidth-tip.offsetWidth-8)) + "px";
-    tip.style.top = (r.top>tip.offsetHeight+12 ? r.top-tip.offsetHeight-9 : r.bottom+9) + "px";
+    const y = r.top > tip.offsetHeight + 12 ? r.top - tip.offsetHeight - 9 : r.bottom + 9;
+    tip.style.top = Math.max(8, Math.min(y, innerHeight - tip.offsetHeight - 8)) + "px";
   }
-  map.closest("#workspace")!.addEventListener("pointerover",open);
+  document.addEventListener("pointerover",open);
   document.addEventListener("focusin",open);
+  const lamp = get("lamp");
+  new MutationObserver(() => {
+    if (anchor === lamp) tip.textContent = lamp.dataset.tip!;
+  }).observe(lamp, { attributes: true, attributeFilter: ["data-tip"] });
   document.addEventListener("click",event=>{
     const button = (event.target as HTMLElement).closest("[data-tip]");
     if (button && !button.classList.contains("step")) open(event);

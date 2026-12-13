@@ -12,8 +12,8 @@
       {
         "label": "home",
         "title": "EAMA",
-        "width": 1180,
-        "height": 836,
+        "width": 544,
+        "height": 420,
         "minWidth": 340,
         "minHeight": 410,
         "center": true,

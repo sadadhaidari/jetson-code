@@ -1,5 +1,35 @@
 import type { Snapshot } from "./hub";
 
+export const metrics = {
+  forward: "Forward Shift",
+  side: "Sideways Shift",
+  pitch: "Head Pitch",
+  roll: "Head Tilt",
+  turn: "Head Turn",
+  shoulders: "Shoulder Tilt",
+};
+
+export function leadingCheck(s: Snapshot) {
+  const readings = s.readings;
+  const scores = readings?.scores;
+  if (!scores || !readings) return;
+  const keys = Object.keys(metrics) as (keyof typeof metrics)[];
+  const key = readings.cause ?? keys.filter(k => scores[k])
+    .sort((a, b) => scores[b]!.value - scores[a]!.value)[0];
+  const score = scores[key];
+  const change = readings[key];
+  if (!score || change == null) return;
+  const unit = key === "side" && !s.depthScored ? "%" : key === "side" || key === "forward" ? " mm" : "°";
+  const format = (n: number) => Number(n.toFixed(2)) + unit;
+  return {
+    name: metrics[key],
+    change: format(Math.abs(change)),
+    limit: format(score.limit),
+    reset: format(score.limit * 0.6),
+    ratio: score.value.toFixed(2) + "×",
+  };
+}
+
 // Before calibration these are image measurements, relative to the camera frame.
 // Only the Jetson supplies changes from the reference and posture grades.
 export function webcamPose(s: Snapshot) {

@@ -1,5 +1,5 @@
 import type { Snapshot } from "./hub";
-import { webcamPose } from "./webcam";
+import { leadingCheck, metrics, webcamPose } from "./webcam";
 import { showRules } from "./rules";
 import { tracePath, showTip, pulse } from "./tree";
 
@@ -97,37 +97,38 @@ for (const node of document.querySelectorAll<HTMLButtonElement>(".step")) {
 get("follow").onclick = () => inspect("");
 showTip();
 
-const lights = {
-  neutral: ["Soft White", "Default", "Normal tracking, brief checks and waiting keep the light steady."],
-  move: ["Mist Blue", "Movement", "The screen has a qualified movement target. Physical output stays off."],
-  reminder: ["Peach", "Posture Reminder", "A sustained posture change needs attention. Reminders take priority over movement."],
-};
-function device(d: Decision | null, status: string, name: string, action: string) {
-  const signal = (d?.rgb?.signal ?? "neutral") as keyof typeof lights;
-  const [color, title, tip] = lights[signal];
-  const lean = d?.rgb?.events.includes("posture_reminder");
-  const change = d?.posture === "side_offset" ? "Side Lean" : d?.posture === "backward_offset" ? "Backward Lean" : "Forward Lean";
-  const reason = !d ? "No active decision. The lightbar stays soft white." : signal === "reminder" ?
-    lean ? change + " triggered the light after " + d!.reminderDelay + " seconds. Posture grades use a 5-second check." :
-      "A posture score stayed outside its recovery range for 5 s." :
-    signal === "move" ? "The dashed outline marks the target. Motor output is off." :
-    d.axis ? "Dashed blue lines show the proposed screen position." : "No axis selected. The screen stays in place.";
-  const rgb = d?.rgb?.color_rgb ?? [255,247,232];
-  const light = "rgb(" + rgb.join(",") + ")";
-  get("lamp").style.setProperty("--lamp",light);
-  get("lamp").dataset.tip = tip + " " + reason + " RGB (" + rgb.join(", ") + ").";
-  detail("lamp", color);
-  get("lamp").setAttribute("aria-label", title + " (" + color + ")");
-  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const position = (!reduced && d?.movingScreen) || d?.screen || null;
-  label(get("motionLabel"),status);
-  label(get("direction"),name);
-  label(get("motionDetail"),action);
-  label(get("heightNow"), position ? Math.round(position[1]) + " mm" : "—");
-  label(get("depthNow"), position ? Math.round(position[2]) + " mm" : "—");
+const lamp = get("lamp");
+lamp.onanimationend = () => lamp.classList.remove("changed");
+
+function showLight(d: Decision | null, s: Snapshot) {
+  const signal = d?.rgb?.signal ?? "neutral";
+  const rgb = d?.rgb?.color_rgb ?? [255, 247, 232];
+  const name = signal === "move" ? "Mist Blue" : signal === "reminder" ? "Peach" : "Soft White";
+  const reason = signal === "move" ? "A screen adjustment is ready."
+    : signal === "reminder" ? d?.rgb.events.includes("posture_reminder") ? "A lean triggered a reminder."
+      : s.readings?.cause ? metrics[s.readings.cause] + " triggered a reminder." : "A posture reminder is active."
+    : s.state !== "live" ? "Tracking is inactive."
+    : s.capturing ? "Recording your reference."
+    : !d ? "Waiting for a decision."
+    : d.reason === "person_not_tracked" ? "Waiting for a valid pose."
+    : s.posture === "checking" ? "The posture check is still running."
+    : "No reminder or movement is due.";
+  const tip = "Simulated Lightbar, " + name + " (RGB " + rgb.join(", ") + "). " + reason;
+  if (lamp.dataset.tip === tip) return;
+  lamp.dataset.tip = tip;
+  lamp.setAttribute("aria-label", tip);
+  document.documentElement.style.setProperty("--lamp", "rgb(" + rgb.join(",") + ")");
+  if (lamp.dataset.signal && lamp.dataset.signal !== signal) lamp.classList.add("changed");
+  lamp.dataset.signal = signal;
+  get("flowMap").dataset.signal = signal;
 }
 
-function showPosture(s: Snapshot, d: Decision | null, hasDepth: boolean) {
+function screen(action: string, reason: string) {
+  label(get("motionLabel"), action);
+  label(get("motionDetail"), reason);
+}
+
+function showPosture(s: Snapshot, hasDepth: boolean) {
   const pose = webcamPose(s);
   const { stage, count, verdict } = pose;
   const format = (value: number | null | undefined, unit: string) =>
@@ -147,50 +148,57 @@ function showPosture(s: Snapshot, d: Decision | null, hasDepth: boolean) {
   detail("sense", stage < 0 ? status : people === 1 ? "1 Person" : people + " People");
   detail("verify", stage < 0 ? "—" : count + " of 5 Points");
   detail("position", stage >= 2 ? reference : "—");
-  detail("postureGate", stage === 4 ? pose.total + " Measured" : "—");
-  detail("axis", stage === 4 ? pose.good + " of " + pose.total + " Good" : "—");
-  detail("timing", stage === 4 ? verdict === "Adjust" ? "Confirmed" : verdict === "Checking" ? "Checking" : "Clear" : "—");
-  get("timing").querySelector("i")!.style.transform = "scaleX(0)";
-  detail("hold", stage < 0 ? status : stage < 2 ? "Find Landmarks" : stage === 2 ? "Set Reference" : "Check Duration");
-  detail("wait", "Within Range");
-  detail("proposal", "Outside Range");
+  const check = stage === 4 ? leadingCheck(s) : undefined;
+  const held = s.readings?.heldSeconds;
+  const delay = s.readings?.dwellSeconds ?? 5;
+  const timing = held != null ? Math.floor(held * 10) / 10 + " / " + delay + " s" : "—";
+  const missing = stage === 0 ? people ? "One Person Only" : "No Person"
+    : stage === 1 ? !s.anchors?.nose ? "Nose Missing" : !s.anchors.leftEye || !s.anchors.rightEye ? "Eyes Missing" : "Shoulders Missing"
+    : stage === 2 ? s.hasReference ? "Waiting for Readings" : s.capturing ? "Scanning" : "Set Reference"
+    : stage === 3 ? "Missing Scores" : "Check in Progress";
+  label(get("postureGate").querySelector("b")!, check?.name ?? "Posture Change");
+  detail("postureGate", check ? check.change + " from reference" : "—");
+  detail("axis", check ? check.limit + " limit (" + check.ratio + ")" : "—");
+  detail("timing", stage !== 4 ? "—" : verdict === "Good" ? "Not Needed" : timing);
+  const fraction = held == null || stage !== 4 ? 0 : Math.min(held / delay, 1);
+  get("timing").querySelector("i")!.style.transform = "scaleX(" + fraction + ")";
+  detail("hold", stage < 0 ? status : missing);
+  detail("wait", verdict === "Good" ? pose.good + " of " + pose.total + " Within Range" : "All Checks Pass");
+  detail("proposal", check && verdict === "Adjust" ? "Return to " + check.reset + " or Less" : "After " + delay + " s");
   explanation = "";
   const tips: Record<string, string> = {
     sense: "The Jetson runs YOLO on each frame. Only one person can set a reference.",
     verify: "Tracking needs both eyes, the nose and both shoulders.",
     position: "Use an eight-second scan to save your usual seated position.",
-    postureGate: "The Jetson compares each measurement with your reference.",
+    postureGate: check ? check.name + (s.readings?.cause ? " triggered this check." : " is closest to its limit.") : "The Jetson compares each measurement with your reference.",
     axis: "Each score compares the change with its limit. Open Posture Scores for the values.",
-    timing: "The Jetson checks whether a change persists for five seconds.",
+    timing: check ? "The timer starts above " + check.limit + " and clears at " + check.reset + " or less." : "The timer checks whether the change lasts five seconds.",
     hold: "Waiting for a valid pose, reference or completed check.",
-    wait: "The Jetson reports good posture. The light stays white.",
-    proposal: "A sustained change needs attention. The screen stays still.",
+    wait: "All measured changes must be in range. The light stays white.",
+    proposal: "An active check lasting five seconds triggers a posture reminder.",
   };
   for (const id in tips) get(id).dataset.tip = tips[id];
-  device(d, status, feedback, hasDepth ? "Desk Setup Required" : "Depth Required");
-  if (stage >= 0) note("Posture", feedback);
-  tracePath(pose.lastStep, pose.outcome);
+  screen("Screen Held", stage < 0 ? status : stage < 2 ? missing : !hasDepth ? "Movement needs depth" : "Desk setup required");
+  if (stage >= 0) note("Posture", stage < 2 ? missing : check && s.readings?.cause ? check.name + " (" + feedback + ")" : feedback);
+  tracePath(pose.outcome === "wait" ? 4 : pose.lastStep, pose.outcome);
   explain();
 }
 
 function setInput(postureOnly: boolean) {
-  get("workspace").classList.toggle("postureOnly", postureOnly);
 
   const names = postureOnly
-    ? ["YOLO", "Landmarks", "Reference", "Posture", "Limits", "5 s Check", "Waiting", "Good Posture", "Adjust Posture"]
+    ? ["YOLO", "Landmarks", "Reference", "Posture Change", "Limit Check", "Time Since Trigger", "Waiting", "Good Posture", "Adjust Posture"]
     : ["Camera Input", "User & Desk", "Screen Error", "Posture Check", "Axis Selection", "Timing Check", "Hold", "Wait", "Move"];
   ["sense","verify","position","postureGate","axis","timing","hold","wait","proposal"].forEach((id, index) =>
     label(get(id).querySelector("b")!, names[index]));
   get("flowMap").classList.toggle("posturePath", postureOnly);
-  label(get("directionTitle"), postureOnly ? "Posture" : "Movement");
-  label(get("detailTitle"), postureOnly ? "Motor Lock" : "Target");
 }
 
 export function showFlow(s: Snapshot, hasDepth: boolean) {
   const d = s.state === "live" && !s.capturing ? s.decision ?? null : null;
   const postureOnly = !hasDepth || !d?.screen || !d?.viewing;
   const input = postureOnly ? "Posture" : "Screen Movement";
-  if ((!d && !s.capturing) || source !== input) {
+  if (s.state === "off" || source !== input) {
     if (previous) history.replaceChildren();
     if (source !== input) {
       inspect("");
@@ -202,8 +210,8 @@ export function showFlow(s: Snapshot, hasDepth: boolean) {
   label(get("flowSource"), input);
   label(get("flowFrame"), d ? "Frame " + d.frame : "");
   showRules(d);
-  showPosture(s, d, hasDepth);
-  if (postureOnly) return;
+  showLight(d, s);
+  if (postureOnly) return showPosture(s, hasDepth);
   const count = Object.keys(s.tracking?.points ?? {}).length;
   const tips: Record<string,string> = {
     sense:
@@ -215,7 +223,7 @@ export function showFlow(s: Snapshot, hasDepth: boolean) {
     timing: "Keep the same axis and direction for 3 seconds. A completed move starts a 5-second wait unless the score exceeds 2.",
     hold: "Keep the screen still. Check the next frame and restart the timer when a correction is allowed.",
     wait: "Keep the screen still while the timer runs. A change of direction restarts the check.",
-    proposal: "Move one simulated axis to its fixed target. The next frame uses the new position after the preview finishes.",
+    proposal: "The selected axis has a proposed target. Motor output is off.",
   };
   let stage = -1;
   let outcome = "";
@@ -227,7 +235,7 @@ export function showFlow(s: Snapshot, hasDepth: boolean) {
     history.dataset.empty = status;
     for (const id in tips) detail(id,id === "sense" ? status : "—");
     label(get("flowStatus"),status);
-    device(null,status,"None","—");
+    screen("Screen Held", status);
     explanation = "A fresh frame is required before the device can respond.";
   } else {
     const axis = d.axis;
@@ -243,7 +251,6 @@ export function showFlow(s: Snapshot, hasDepth: boolean) {
     const goal = d.target ?? d.bounded;
     const delta = goal && d.screen ? goal[i] - d.screen[i] : 0;
     const move = axis ? Math.round(Math.abs(delta)) + " mm " + directions[axis][Number(delta>0)] : "No Movement";
-    const remaining = ready && goal && d.movingScreen ? Math.round(Math.abs(goal[i] - d.movingScreen[i])) : null;
     const target = axis && goal ? name + " to " + Math.round(goal[i]) + " mm" : "";
     const limited = axis && d.bounded && d.desired && d.bounded[i] !== d.desired[i];
     const path = axis && d.screen && goal ? Math.round(d.screen[i]) + " → " + Math.round(goal[i]) + " mm" : "—";
@@ -264,7 +271,7 @@ export function showFlow(s: Snapshot, hasDepth: boolean) {
     detail("hold",held ? blocked : "If Blocked");
     detail("wait",outcome === "wait" ? cooldown ? "Cooldown" : "Checking " + name : "If Pending");
     detail("proposal",ready ? move + " Total" : "If Qualified");
-    explanation = held ? why : ready ? "The direction held for 3 seconds. The screen moves " + move.toLowerCase() + "." :
+    explanation = held ? why : ready ? "The direction held for 3 seconds. Proposed move of " + move.toLowerCase() + "." :
       cooldown ? "The last move finished less than 5 seconds ago. This score does not exceed 2×." :
       name + " scored " + score + ". If the direction holds for 3 seconds, the screen can move " + move.toLowerCase() + ".";
     if (limited && d.error) {
@@ -283,10 +290,8 @@ export function showFlow(s: Snapshot, hasDepth: boolean) {
     if (d.error) tips.position += " Side error is " + Math.round(d.error[0]) + " mm.";
     if (held) tips.hold = explanation;
     if (axis) tips.axis += " " + name + " scored " + score + ".";
-    label(get("directionTitle"), held ? "Movement" : ready ? "Remaining" : "Proposed");
-    label(get("detailTitle"), held ? "Reason" : limited ? "Travel Limit" : name);
-    device(d, held ? "Hold" : ready ? "Simulated Move" : "Wait (" + timer + ")",
-      held ? "None" : remaining != null ? remaining + " mm" : move, held ? blocked : path);
+    screen(held ? "Screen Held" : ready ? "Proposed Move" : "Waiting " + timer,
+      held ? blocked : move + " (" + path + ")");
     note(held ? "Hold" : ready ? "Move" : "Wait",held ? blocked : ready ? target : cooldown ? "Cooldown" : "Checking " + name);
   }
   for (const id in tips) get(id).dataset.tip = tips[id];

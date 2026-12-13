@@ -5,15 +5,8 @@ import { drawOverlay } from "./figure";
 import type { Anchors } from "./pose";
 import { resetGuide, setupGuide, updateGuide } from "./guide";
 import { cancelBreak, showReading, startTimeline, stopTimeline } from "./dashboard";
+import { metrics } from "./webcam";
 
-const metrics = {
-  forward: "Forward Shift",
-  side: "Sideways Shift",
-  pitch: "Head Pitch",
-  roll: "Head Tilt",
-  turn: "Head Turn",
-  shoulders: "Shoulder Tilt",
-};
 type Metric = keyof typeof metrics;
 interface PostureScore {
   limit: number;
@@ -42,6 +35,7 @@ export interface Snapshot {
     cause: Metric | null;
     scores?: Partial<Record<Metric, PostureScore>>;
     dwellSeconds?: number;
+    heldSeconds?: number;
   };
 }
 
@@ -173,7 +167,8 @@ function renderMeasurements(snapshot: Snapshot) {
   else if (snapshot.state === "live" && !measured && !setup)
     advice = snapshot.hasReference ? "Reference saved. Face the camera." : "Keep both shoulders in view.";
   label(document.getElementById("nextAction")!, advice);
-  label(document.getElementById("reviewPosture")!, setup ? "Start Guided Setup" : "View Posture Scores");
+  label(document.getElementById("reviewPosture")!, setup ? "Guided Setup" : "Posture Scores");
+  document.getElementById("webcamReadings")!.hidden = !!snapshot.hasReference;
   document.getElementById("reviewPosture")!.hidden = !setup && !measured;
   const saved = snapshot.hasReference;
   label(document.getElementById("guided")!, saved ? "Recalibrate" : "Guided Setup");
@@ -184,7 +179,7 @@ function renderMeasurements(snapshot: Snapshot) {
   reference.hidden = !saved || !!snapshot.capturing;
   document.getElementById("guided")!.hidden = !!snapshot.capturing;
   scoreNote.hidden = !measured;
-  label(scoreNote, "Limit 1×");
+  label(scoreNote, "1× is the limit.");
   scoreNote.title = "Over the limit for five seconds triggers a reminder. At 0.60× the check resets.";
 }
 
@@ -232,19 +227,16 @@ function render(snapshot: Snapshot) {
   preview.classList.toggle("play", inactive);
   const cause = snapshot.readings?.cause;
   label(tracking, active && !paused && cause ? metrics[cause] : "");
-  label(preview, inactive ? "Start" : "Stop");
-  label(toggleTracking, paused ? "Resume" : "Pause");
+  label(preview.querySelector("span")!, inactive ? "Start" : "Stop");
+  label(toggleTracking.querySelector("span")!, paused ? "Resume" : "Pause");
   label(reference, "Quick Scan (8 s)");
   progress.hidden = !calibrating;
   progress.value = snapshot.progress ?? 0;
   preview.setAttribute("aria-disabled", String(busy));
   const canSet = state === "live" && snapshot.ready && !calibrating;
-  const scan = document.querySelector<HTMLButtonElement>("#liveScan")!;
-  scan.disabled = !canSet || busy;
-  label(scan, calibrating ? "Scanning " + (snapshot.progress ?? 0) + "%" :
-    snapshot.hasReference ? "Recalibrate (8 s)" : "Set Reference (8 s)");
   reference.setAttribute("aria-disabled", String(busy || !canSet));
-  toggleTracking.setAttribute("aria-disabled", String(busy || !(active || state === "waiting")));
+  toggleTracking.hidden = !(active || state === "waiting");
+  toggleTracking.setAttribute("aria-disabled", String(busy));
   renderMeasurements(snapshot);
   showReading(snapshot);
   updateGuide(snapshot);
@@ -340,7 +332,6 @@ export function setHubVisibility(value: boolean) {
 preview.addEventListener("click", () => {
   if (!busy) void changePreview(current.state === "off" || current.state === "failed");
 });
-document.getElementById("liveScan")!.onclick = () => reference.click();
 reference.addEventListener("click", () => {
   void send("reference", reference);
 });

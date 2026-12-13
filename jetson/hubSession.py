@@ -24,6 +24,9 @@ def postureReadings(assessment):
         "shoulder_tilt_deg": "shoulders",
     }
     readings = {"cause": names.get(result["reason"]), "scores": {}, "dwellSeconds": assessment.dwellSeconds}
+    started = assessment.timers.get(result["reason"])
+    if started is not None:
+        readings["heldSeconds"] = round(assessment.lastAt - started, 2)
     for name, label in names.items():
         measurement = result["measurements"][name]
         change = measurement["change"]

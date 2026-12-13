@@ -15,6 +15,39 @@ fn check_home(window: &WebviewWindow) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn size_workspace(window: WebviewWindow, compact: bool) -> tauri::Result<()> {
+    if window.label() != "home" || window.is_maximized()? || window.is_fullscreen()? {
+        return Ok(());
+    }
+    let Some(monitor) = window.current_monitor()? else {
+        return Ok(());
+    };
+    let area = monitor.work_area();
+    let scale = window.scale_factor()?;
+    let old = window.outer_size()?;
+    let inner = window.inner_size()?;
+    let origin = window.outer_position()?;
+    let (width, height) = if compact { (544., 420.) } else { (1180., 756.) };
+    let fit = |size: f64, limit: u32, border: u32| {
+        ((size * scale).round() as u32).min(limit.saturating_sub(border))
+    };
+    let width = fit(width, area.size.width, old.width.saturating_sub(inner.width));
+    let height = fit(height, area.size.height, old.height.saturating_sub(inner.height));
+    window.set_size(tauri::PhysicalSize::new(width, height))?;
+
+    // Keep the same center unless the larger window would extend off screen.
+    let new = window.outer_size()?;
+    let place = |start: i32, before: u32, after: u32, edge: i32, limit: u32| {
+        let centered = start + (before as i32 - after as i32) / 2;
+        centered.clamp(edge, edge + limit.saturating_sub(after) as i32)
+    };
+    window.set_position(tauri::PhysicalPosition::new(
+        place(origin.x, old.width, new.width, area.position.x, area.size.width),
+        place(origin.y, old.height, new.height, area.position.y, area.size.height),
+    ))
+}
+
+#[tauri::command]
 async fn read_status(window: WebviewWindow) -> Result<status::DeviceStatus, String> {
     check_home(&window)?;
     tauri::async_runtime::spawn_blocking(status::read_status)
@@ -140,6 +173,7 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            size_workspace,
             read_status,
             open_desktop,
             open_ssh,

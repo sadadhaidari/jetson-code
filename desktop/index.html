@@ -5,93 +5,83 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>EAMA</title>
   </head>
-  <body>
+  <body class="compact">
+    <div id="lamp" role="img" tabindex="0" aria-label="Simulated lightbar"></div>
+    <div id="flowTip" role="tooltip" hidden></div>
     <header>
-      <div class="brand">
-        <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2.4" aria-hidden="true">
-          <path d="M4 15V8q0-4 4-4h16q4 0 4 4v7M4 21q0 3 4 3h16q4 0 4-3M12 29h8"/>
-          <path d="M9 18q7-9 14 0"/><circle cx="16" cy="10" r="2.5" fill="currentColor" stroke="none"/>
-        </svg>
-        <span>EAMA</span>
-      </div>
+      <div id="currentState"><div class="condition"><h2 id="posture-state" role="status">Starting</h2><span id="tracking-state"></span></div></div>
       <nav aria-label="Main">
         <button data-view="overview" aria-current="page"><i data-lucide="camera"></i>Camera</button>
-        <button data-view="flow"><i data-lucide="workflow"></i>Decisions</button>
+        <button data-view="flow"><i data-lucide="chart-no-axes-column"></i>Analysis</button>
         <button data-view="calibration"><i data-lucide="scan-face"></i>Calibration</button>
         <button data-view="history"><i data-lucide="history"></i>History</button>
-        <button data-view="settings"><i data-lucide="settings-2"></i>Settings</button>
       </nav>
       <details id="tools">
-        <summary><i data-lucide="terminal"></i>Tools <i data-lucide="chevron-down"></i></summary>
+        <summary aria-label="More Options" title="More Options"><i data-lucide="ellipsis"></i></summary>
         <div class="toolList">
-          <button data-go="tracking"><i data-lucide="scan-face"></i>Tracking Data</button>
+          <div class="breakRow" hidden>
+            <button id="breakAction"><i data-lucide="coffee"></i><i data-lucide="play"></i><span id="breakLabel">Take a Break</span></button>
+            <span id="breakInfo"></span>
+          </div>
+          <button class="shortcut" data-go="calibration"><i data-lucide="scan-face"></i>Calibration</button>
+          <button class="shortcut" data-go="history"><i data-lucide="history"></i>History</button>
+          <button data-go="settings"><i data-lucide="settings-2"></i>Settings<span id="profileName">Guest</span></button>
+          <button data-go="tracking"><i data-lucide="activity"></i>Tracking Data</button>
           <button id="desktop"><i data-lucide="monitor"></i>Jetson Desktop</button>
           <button id="ssh"><i data-lucide="terminal"></i>SSH Terminal</button>
         </div>
       </details>
-      <button class="account" data-go="settings" title="Profile Settings">
-        <i data-lucide="circle-user-round"></i><span id="profileName">Guest</span>
-      </button>
     </header>
     <main class="home" data-page="overview">
-      <div class="titleRow">
-        <h1>Camera</h1>
-        <div class="transport">
-          <button id="tracking-toggle" aria-disabled="true">Pause</button>
-          <button id="preview-toggle">Stop</button>
-        </div>
-      </div>
+      <h1 class="visuallyHidden">Camera</h1>
       <div id="reminder" role="status" hidden><span></span><button id="dismiss">Dismiss</button></div>
       <p id="operation-error" role="alert" hidden></p>
       <p id="failure" role="alert" hidden></p>
       <div id="workspace">
-        <div id="readout">
-          <div class="condition"><h2 id="posture-state" role="status">Starting</h2><span id="tracking-state"></span></div>
-          <div id="devicePanel" hidden>
-            <span class="lampLabel">Simulated Lightbar</span>
-            <button id="lamp" data-tip="The lightbar shows the RGB signal. No hardware is connected."><i></i><span>Waiting</span></button>
+        <div class="cameraColumn">
+          <section class="previewFrame" aria-label="Posture preview">
+            <div id="feed" hidden>
+              <img id="preview-image" alt="Live camera preview" hidden />
+              <canvas id="joints" aria-hidden="true" hidden></canvas>
+            </div>
+            <p id="nextAction"></p>
+            <p id="preview-message">Opening camera…</p>
+            <div class="sourceLabel" id="sourceLabel">Camera</div>
+            <button id="expand" aria-label="Expand preview" title="Expand preview"><i data-lucide="maximize-2"></i><i data-lucide="minimize-2"></i></button>
+            <span class="visuallyHidden" id="preview-announcement" role="status"></span>
+          </section>
+          <div class="cameraBar">
+            <div id="readout"></div>
+            <div class="transport">
+              <button id="tracking-toggle" aria-disabled="true"><i data-lucide="pause"></i><i data-lucide="play"></i><span>Pause</span></button>
+              <button id="preview-toggle"><i data-lucide="square"></i><i data-lucide="play"></i><span>Stop</span></button>
+            </div>
+            <button class="link" id="reviewPosture">Scores</button>
           </div>
+          <section id="result" hidden>
+            <div id="response"><i data-lucide="monitor"></i><strong id="motionLabel"></strong><span id="motionDetail"></span></div>
+            <div class="explain" hidden><b id="explainTitle">Why</b><span id="why"></span><button class="link" id="follow" hidden>Follow Live</button></div>
+          </section>
         </div>
-        <section class="previewFrame" aria-label="Posture preview">
-          <div id="feed" hidden>
-            <img id="preview-image" alt="Live camera preview" hidden />
-            <canvas id="joints" aria-hidden="true" hidden></canvas>
-          </div>
-          <p id="preview-message">Opening camera…</p>
-          <div class="sourceLabel" id="sourceLabel">Camera</div>
-          <button id="expand" aria-label="Expand preview" title="Expand preview"><i data-lucide="maximize-2"></i></button>
-          <span class="visuallyHidden" id="preview-announcement" role="status"></span>
-        </section>
-        <section id="webcamReadings" hidden>
-          <h2 id="readingBasis">Camera Measurements</h2>
-          <dl>
-            <div><dt>Head Tilt</dt><dd id="liveRoll">—</dd></div>
-            <div><dt>Shoulder Tilt</dt><dd id="liveShoulders">—</dd></div>
-            <div title="Head position relative to the center of the shoulders, as a percentage of shoulder width."><dt>Sideways Shift</dt><dd id="liveSide">—</dd></div>
-          </dl>
-          <p id="scanNotice" role="status" hidden></p>
-          <button id="liveScan" disabled>Set Reference (8 s)</button>
-        </section>
-        <section id="result" hidden>
-          <div id="movementSummary">
-            <div><span id="actionTitle">Screen</span><strong id="motionLabel">Waiting</strong></div>
-            <div><span id="directionTitle">Movement</span><b id="direction">None</b></div>
-            <div><span id="detailTitle">Target</span><b id="motionDetail"></b></div>
-            <div><span>Height</span><b id="heightNow">—</b></div>
-            <div><span>Depth</span><b id="depthNow">—</b></div>
-          </div>
-
-          <div class="explain" hidden><b id="explainTitle">Why</b><span id="why"></span><button class="link" id="follow" hidden>Follow Live</button></div>
-        </section>
         <div id="inspector" hidden>
+          <select id="detailChoice" aria-label="Analysis View"></select>
           <div id="ruleTabs" role="tablist" aria-label="Decision Details">
             <button id="tab-flow" role="tab" aria-controls="flow" aria-selected="true" tabindex="0">Decision Tree</button>
-            <button id="tab-postureScores" role="tab" aria-controls="postureScores" aria-selected="false" tabindex="-1">Posture Scores</button>
-            <button id="tab-placement" role="tab" aria-controls="placement" aria-selected="false" tabindex="-1">Screen Placement</button>
-            <button id="tab-motionRules" role="tab" aria-controls="motionRules" aria-selected="false" tabindex="-1">Movement Rules</button>
-            <button id="tab-logPanel" role="tab" aria-controls="logPanel" aria-selected="false" tabindex="-1">Recent Decisions</button>
+            <button id="tab-postureScores" role="tab" aria-controls="postureScores" aria-selected="false" tabindex="-1">Scores</button>
+            <button id="tab-placement" role="tab" aria-controls="placement" aria-selected="false" tabindex="-1">Placement</button>
+            <button id="tab-motionRules" role="tab" aria-controls="motionRules" aria-selected="false" tabindex="-1">Movement</button>
+            <button id="tab-logPanel" role="tab" aria-controls="logPanel" aria-selected="false" tabindex="-1">Log</button>
           </div>
           <section id="postureScores" class="panel" role="tabpanel" aria-labelledby="tab-postureScores" tabindex="0" hidden>
+            <section id="webcamReadings">
+              <h2 id="readingBasis">Camera Measurements</h2>
+              <dl>
+                <div><dt>Head Tilt</dt><dd id="liveRoll">—</dd></div>
+                <div><dt>Shoulder Tilt</dt><dd id="liveShoulders">—</dd></div>
+                <div title="Head position relative to the center of the shoulders, as a percentage of shoulder width."><dt>Sideways Shift</dt><dd id="liveSide">—</dd></div>
+              </dl>
+              <p id="scanNotice" role="status" hidden></p>
+            </section>
             <div class="row">
               <h2 id="scoreTitle">Posture Scores</h2>
               <span id="scoreSummary"></span>
@@ -124,7 +114,6 @@
           <section id="placement" class="panel" role="tabpanel" aria-labelledby="tab-placement" tabindex="0" hidden>
             <div class="row"><h2>Screen Placement</h2><span id="placementStatus"></span></div>
             <table><thead><tr><th>Rule</th><th>Reading</th><th>Goal</th><th>Status</th></tr></thead><tbody id="screenRules"></tbody></table>
-            <p>See Movement Rules for the limits on each axis.</p>
           </section>
           <section id="motionRules" class="panel" role="tabpanel" aria-labelledby="tab-motionRules" tabindex="0" hidden>
             <div class="row"><h2>Movement Rules</h2><span id="cooldown"></span></div>
@@ -133,12 +122,11 @@
             <p id="timerRule"></p>
           </section>
           <section id="logPanel" class="panel" role="tabpanel" aria-labelledby="tab-logPanel" tabindex="0" hidden>
-            <div class="row flowHead"><h2>Recent Decisions</h2><span>Motor Output Off</span></div>
+            <div class="row flowHead"><h2>Recent Decisions</h2></div>
             <div class="logLabels" aria-hidden="true"><span>Time</span><span>Action</span><span>Details</span></div>
             <ol id="decisions" aria-label="Recent Decisions"></ol>
             <p id="motorNote"></p>
           </section>
-          <div id="flowTip" role="tooltip" hidden></div>
         </div>
         <section id="tracking" class="panel" hidden>
           <div class="row"><h2 id="engine">Jetson</h2><span id="sampleId"></span></div>
@@ -178,17 +166,6 @@
             <button id="reference" class="link" aria-disabled="true">Quick Scan (8 s)</button>
           </div>
         </section>
-        <div id="current">
-          <section id="advice">
-            <div id="currentState"></div>
-            <p id="nextAction"></p>
-            <button class="link" id="reviewPosture">View Posture Scores</button>
-          </section>
-          <section class="breakRow">
-            <span id="breakInfo"></span>
-            <button id="breakAction">Take a Break</button>
-          </section>
-        </div>
       </div>
       <footer id="devices" hidden>
         <span>Jetson <strong id="jetson">checking</strong></span>

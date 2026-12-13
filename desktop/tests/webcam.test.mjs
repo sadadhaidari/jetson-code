@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { webcamPose } from "../src/webcam.ts";
+import { leadingCheck, webcamPose } from "../src/webcam.ts";
 
 const anchors = {
   people: 1, aspect: 16/9,
@@ -58,4 +58,18 @@ test("depth scores keep the chart in percent of shoulder width", () => {
   assert.equal(result.good, 6);
   assert.equal(result.side, 10);
   assert.equal(result.verdict, "Good");
+});
+
+
+test("the diagram follows the timed cause even if a different score is larger", () => {
+  const readings = {roll: -10.4, side: 12, cause: "roll", scores: {
+    side: {value: 1.5, limit: 8}, roll: {value: 1.3, limit: 8},
+  }};
+  assert.deepEqual(leadingCheck({readings}), {
+    name: "Head Tilt", change: "10.4°", limit: "8°", reset: "4.8°", ratio: "1.30×",
+  });
+  readings.cause = null;
+  assert.equal(leadingCheck({readings}).change, "12%");
+  assert.equal(leadingCheck({readings, depthScored: true}).change, "12 mm");
+  assert.equal(leadingCheck({}), undefined);
 });

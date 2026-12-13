@@ -1,38 +1,15 @@
 import { invoke } from "@tauri-apps/api/core";
 import {
-  createIcons,
-  CircleUserRound,
-  Monitor,
-  Workflow,
-  Camera,
-  ScanFace,
-  History,
-  Settings2,
-  ChevronDown,
-
-  Terminal,
-  Maximize2,
-  ArrowUpRight,
+  createIcons, Activity, Camera, ChartNoAxesColumn, ChevronDown, Coffee, Ellipsis,
+  History, Maximize2, Minimize2, Monitor, Pause, Play, ScanFace, Settings2, Square, Terminal,
 } from "lucide";
 import { trendPoints } from "./trend";
 import type { Snapshot } from "./hub";
 
-createIcons({
-  icons: {
-    CircleUserRound,
-    Monitor,
-    Workflow,
-    Camera,
-    ScanFace,
-    History,
-    Settings2,
-    ChevronDown,
-
-    Terminal,
-    Maximize2,
-    ArrowUpRight,
-  },
-});
+createIcons({ icons: {
+  Activity, Camera, ChartNoAxesColumn, ChevronDown, Coffee, Ellipsis,
+  History, Maximize2, Minimize2, Monitor, Pause, Play, ScanFace, Settings2, Square, Terminal,
+} });
 
 type Interval = { kind: string; start: number; end: number };
 interface Timeline {
@@ -111,7 +88,13 @@ function sessionName(log: Timeline) {
 }
 
 const tabs = Array.from(document.querySelectorAll<HTMLButtonElement>("#ruleTabs button"));
+const detailChoice = select("detailChoice");
+for (const tab of tabs) detailChoice.add(new Option(tab.textContent!, tab.getAttribute("aria-controls")!));
+detailChoice.onchange = () => selectDetail(detailChoice.value);
+
 function selectDetail(id: string) {
+  detailChoice.value = id;
+  byId("result").hidden = id !== "flow" && id !== "motionRules";
   if (id !== "flow" && !byId("follow").hidden) byId("follow").click();
   for (const tab of tabs) {
     const panel = byId(tab.getAttribute("aria-controls")!);
@@ -146,12 +129,17 @@ byId("reviewPosture").onclick = () => {
   } else {
     go("flow");
     selectDetail("postureScores");
-    byId("tab-postureScores").focus();
+    (detailChoice.offsetWidth ? detailChoice : byId("tab-postureScores")).focus();
   }
 };
 
 function go(view: string, kind = "all", rows?: Interval[]) {
+  const compact = view === "overview";
+  if (compact !== (page === "overview")) {
+    void invoke("size_workspace", { compact }).catch(console.warn);
+  }
   page = view;
+  document.body.classList.toggle("compact", compact);
   document.querySelectorAll<HTMLButtonElement>("nav button").forEach((button) => {
     if (button.dataset.view === view) {
       button.setAttribute("aria-current", "page");
@@ -159,13 +147,13 @@ function go(view: string, kind = "all", rows?: Interval[]) {
     } else button.removeAttribute("aria-current");
   });
   byId<HTMLDetailsElement>("tools").open = false;
-  if (view === "tracking") document.querySelector("h1")!.textContent = "Tracking Data";
+  if (view === "tracking" || view === "settings") document.querySelector("h1")!.textContent = view === "tracking" ? "Tracking Data" : "Settings";
   document.querySelector<HTMLElement>(".home")!.dataset.page = view;
   const preview = view === "overview" || view === "calibration" || view === "tracking" || view === "flow";
   workspace.hidden = !preview;
   workspace.classList.toggle("flowView", view === "flow");
-  for (const id of ["devicePanel", "webcamReadings", "result", "inspector"])
-    byId(id).hidden = view !== "flow";
+  byId("inspector").hidden = view !== "flow";
+  byId("result").hidden = view !== "flow";
   if (view === "flow") {
     if (!byId("follow").hidden) byId("follow").click();
     selectDetail("flow");
@@ -177,7 +165,7 @@ function go(view: string, kind = "all", rows?: Interval[]) {
   byId("devices").hidden = !preview;
   for (const id of ["history", "calibration", "settings", "tracking"])
     byId(id).hidden = id !== view;
-  byId("current").hidden = view !== "overview";
+  byId("currentState").hidden = !compact;
   if (view === "history") {
     byId<HTMLDetailsElement>("sessionStats").open = false;
     renderSessions(kind, rows);
@@ -212,7 +200,9 @@ export function showReading(snapshot: Snapshot) {
     lastReminder = "";
     breakRequested = false;
   }
+  const stateChanged = latest.state !== snapshot.state;
   latest = snapshot;
+  if (stateChanged) renderOverview();
   if (snapshot.state !== "live") byId("reminder").hidden = true;
 }
 
@@ -248,7 +238,7 @@ export function startTimeline() {
       if (first) renderSessions();
       else updateHistory();
     }
-    if (page === "overview" || page === "history") renderOverview();
+    renderOverview();
     checkReminders(result);
     if (latest.state === "failed" || latest.state === "off") window.clearInterval(tick);
   }
@@ -298,6 +288,7 @@ byId("dismiss").onclick = () => (byId("reminder").hidden = true);
 byId("breakAction").onclick = () => {
   if (!session || tracking.getAttribute("aria-disabled") === "true") return;
   breakRequested = latest.state !== "paused";
+  byId<HTMLDetailsElement>("tools").open = false;
   tracking.click();
 };
 
@@ -309,7 +300,9 @@ function renderOverview() {
   const paused = latest.state === "paused";
   const off = !log || !["live", "paused"].includes(latest.state);
   text("breakInfo", paused || !interval ? "" : remaining ? "Break in " + Math.ceil(remaining / 60) + " min" : "Break Due");
-  document.querySelector<HTMLElement>(".breakRow")!.hidden = off || paused || !interval;
+  text("breakLabel", paused ? "Resume" : "Take a Break");
+  byId("breakAction").classList.toggle("play", paused);
+  document.querySelector<HTMLElement>(".breakRow")!.hidden = off || (!paused && !interval);
   byId<HTMLButtonElement>("breakAction").disabled = off;
   if (page !== "history") return;
   text(
@@ -374,8 +367,8 @@ function renderBreakdown(log?: Timeline) {
   byId("postureRing").style.background = slices.length
     ? "conic-gradient(" + slices.join(",") + ")"
     : "var(--fill)";
-  text("totalTime", elapsed < 60 ? String(elapsed) : String(Math.floor(elapsed / 60)));
-  text("timeUnits", elapsed < 60 ? "seconds" : "minutes");
+  text("totalTime", duration(elapsed));
+  text("timeUnits", "Total Time");
 }
 
 byId("clearFilter").onclick = () => {
