@@ -1,13 +1,14 @@
-"""Run against the Windows build with python -B tests/testDecisionFlow.py."""
+"""Run with python -B tests/testDecisionFlow.py."""
 
 from pathlib import Path
 import sys
 import unittest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src-tauri/target/debug/posture"))
+root = Path(__file__).resolve().parents[2]
+sys.path[:0] = [str(root), str(root / "jetson")]
 
 from decisionFlow import CameraFlow
-from demo import MonitorDemo, demoDecision, demoEngine, landmarks, seatedPose
+from poseFixtures import MonitorDemo, demoDecision, demoEngine, landmarks, seatedPose
 
 
 class FlowTests(unittest.TestCase):

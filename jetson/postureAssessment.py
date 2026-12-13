@@ -257,8 +257,9 @@ class PostureAssessment:
         center = {name: median(row[name] for row in rows) for name in rows[0]}
         for name in center:
             changes = [abs(row[name] - center[name]) for row in rows]
-            # noise must not increase the allowed posture change.
-            if median(changes) > postureBands[name] / 4 or max(changes) > postureBands[name]:
+            # A single noisy landmark should not reject eight seconds of steady frames.
+            outside = sum(change > postureBands[name] for change in changes)
+            if median(changes) > postureBands[name] / 4 or outside > len(changes) * 0.02:
                 self.result = self.buildResult("uncalibrated", "reference_unstable")
                 return False
         self.reference = {

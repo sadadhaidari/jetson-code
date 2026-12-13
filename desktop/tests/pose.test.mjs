@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { cameraPose, demoPose, smoothPose } from "../src/pose.ts";
+const dots = [];
+const ctx = {
+  beginPath() {}, moveTo() {}, lineTo() {}, stroke() {}, fill() {},
+  arc(x, y) { dots.push([x, y]); },
+};
+const overlay = {getContext: () => ctx};
+globalThis.document = {querySelector: () => overlay};
+const { drawOverlay } = await import("../src/figure.ts");
 
 // YOLO output from the bundled Ultralytics test image, cropped to one person.
 const frame = {
@@ -13,47 +20,19 @@ const frame = {
   rightShoulder: [0.23111, 0.42986],
 };
 
-test("the model follows head turns, lean, roll and shoulder height", () => {
-  const center = cameraPose(frame);
-  const moved = cameraPose({
-    ...frame,
-    leftEye: [0.59, 0.28],
-    nose: [0.56, 0.29],
-    leftShoulder: [0.59, 0.42],
-  });
-  assert.ok(moved.eyes[0] > center.eyes[0]);
-  assert.ok(moved.roll > center.roll);
-  assert.ok(moved.yaw > center.yaw);
-  assert.ok(moved.shoulders[1][1] < center.shoulders[1][1]);
-  const filtered = smoothPose(center, moved);
-  assert.ok(filtered.roll > center.roll && filtered.roll < moved.roll);
+test("draw each landmark at its camera coordinates", () => {
+  drawOverlay(frame);
+  assert.equal(overlay.hidden, false);
+  assert.equal(overlay.height, Math.round(overlay.width / frame.aspect));
+  const marks = [frame.rightEye, frame.nose, frame.leftEye, frame.rightShoulder, frame.leftShoulder];
+  assert.deepEqual(dots, marks.map(([x, y]) => [x * overlay.width, y * overlay.height]));
 });
 
-test("never draw stale landmarks after losing the person", () => {
-  const pose = cameraPose(frame);
-  for (const change of [
-    { people: 0 },
-    { people: 2 },
-    { nose: null },
-    { leftEye: null },
-    { leftEye: frame.rightEye },
-  ]) {
-    assert.equal(smoothPose(pose, cameraPose({ ...frame, ...change })), null);
+test("hide landmarks when the camera loses the person", () => {
+  for (const people of [0, 2]) {
+    drawOverlay({...frame, people});
+    assert.equal(overlay.hidden, true);
   }
-  assert.equal(cameraPose({ ...frame, leftShoulder: null }).shoulders, undefined);
-  assert.equal(smoothPose(null, pose), pose);
-});
-
-test("the demo uses the same five landmarks as the webcam", () => {
-  const pose = demoPose({
-    nose: [0, -150, 610],
-    left_eye: [32, -180, 640],
-    right_eye: [-32, -180, 640],
-    left_shoulder: [180, 0, 700],
-    right_shoulder: [-180, 0, 700],
-  });
-  assert.equal(pose.marks.length, 5);
-  assert.deepEqual(pose.eyes, [0, -180]);
-  assert.equal(pose.yaw, 0);
-  assert.equal(cameraPose(frame).marks.length, 5);
+  drawOverlay(null);
+  assert.equal(overlay.hidden, true);
 });

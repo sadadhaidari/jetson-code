@@ -15,7 +15,7 @@
         <span>EAMA</span>
       </div>
       <nav aria-label="Main">
-        <button data-view="overview" aria-current="page"><i data-lucide="layout-dashboard"></i>Overview</button>
+        <button data-view="overview" aria-current="page"><i data-lucide="camera"></i>Camera</button>
         <button data-view="flow"><i data-lucide="workflow"></i>Decisions</button>
         <button data-view="calibration"><i data-lucide="scan-face"></i>Calibration</button>
         <button data-view="history"><i data-lucide="history"></i>History</button>
@@ -35,12 +35,7 @@
     </header>
     <main class="home" data-page="overview">
       <div class="titleRow">
-        <h1>Overview</h1>
-        <div class="source" role="radiogroup" aria-label="Input">
-          <label><input type="radio" name="source" value="demo" checked />Demo</label>
-          <label><input type="radio" name="source" value="webcam" />Webcam</label>
-          <label><input type="radio" name="source" value="camera" />OAK-D</label>
-        </div>
+        <h1>Camera</h1>
         <div class="transport">
           <button id="tracking-toggle" aria-disabled="true">Pause</button>
           <button id="preview-toggle">Stop</button>
@@ -53,45 +48,20 @@
         <div id="readout">
           <div class="condition"><h2 id="posture-state" role="status">Starting</h2><span id="tracking-state"></span></div>
           <div id="devicePanel" hidden>
-            <label id="poseControl">User Position
-              <select id="userPosition">
-                <option value="auto">Auto</option>
-                <option value="neutral">Neutral</option>
-                <option value="higher">Sit 75 mm Higher</option>
-                <option value="lower">Sit 75 mm Lower</option>
-                <option value="closer">Sit 55 mm Closer</option>
-                <option value="farther">Sit 50 mm Farther</option>
-                <option value="lean">Lean 70 mm Forward</option>
-                <option value="side">Lean 50 mm Sideways</option>
-              </select>
-            </label>
             <span class="lampLabel">Simulated Lightbar</span>
             <button id="lamp" data-tip="The lightbar shows the RGB signal. No hardware is connected."><i></i><span>Waiting</span></button>
           </div>
         </div>
         <section class="previewFrame" aria-label="Posture preview">
           <div id="feed" hidden>
-            <img id="preview-image" alt="Live OAK-D preview" hidden />
+            <img id="preview-image" alt="Live camera preview" hidden />
             <canvas id="joints" aria-hidden="true" hidden></canvas>
           </div>
-          <div id="rendered">
-            <canvas id="model" role="img" aria-label="Head and shoulder model" hidden></canvas>
-            <span id="modelHint" hidden></span>
-          </div>
-          <div id="views" aria-label="Preview" role="group" hidden>
-            <button data-mode="video" aria-pressed="true">Camera</button>
-            <button data-mode="model" aria-pressed="false">Model</button>
-            <button data-mode="both" aria-pressed="false">Both</button>
-          </div>
-          <p id="preview-message">Starting demo…</p>
-          <div class="sourceLabel" id="sourceLabel">Simulated</div>
+          <p id="preview-message">Opening camera…</p>
+          <div class="sourceLabel" id="sourceLabel">Camera</div>
           <button id="expand" aria-label="Expand preview" title="Expand preview"><i data-lucide="maximize-2"></i></button>
           <span class="visuallyHidden" id="preview-announcement" role="status"></span>
         </section>
-        <div id="deviceBody" hidden>
-          <div class="projection"><span>Front <small>X–Y</small></span><canvas id="frontView" aria-label="Screen height and lateral alignment"></canvas></div>
-          <div class="projection"><span>Side <small>Z–Y</small></span><canvas id="sideView" aria-label="User position, line of sight and screen displacement"></canvas></div>
-        </div>
         <section id="webcamReadings" hidden>
           <h2 id="readingBasis">Camera Measurements</h2>
           <dl>
@@ -99,6 +69,7 @@
             <div><dt>Shoulder Tilt</dt><dd id="liveShoulders">—</dd></div>
             <div title="Head position relative to the center of the shoulders, as a percentage of shoulder width."><dt>Sideways Shift</dt><dd id="liveSide">—</dd></div>
           </dl>
+          <p id="scanNotice" role="status" hidden></p>
           <button id="liveScan" disabled>Set Reference (8 s)</button>
         </section>
         <section id="result" hidden>
@@ -109,8 +80,8 @@
             <div><span>Height</span><b id="heightNow">—</b></div>
             <div><span>Depth</span><b id="depthNow">—</b></div>
           </div>
-          <div id="lightReason"></div>
-          <div class="explain"><b id="explainTitle">Why</b><span id="why"></span><button class="link" id="follow" hidden>Follow Live</button></div>
+
+          <div class="explain" hidden><b id="explainTitle">Why</b><span id="why"></span><button class="link" id="follow" hidden>Follow Live</button></div>
         </section>
         <div id="inspector" hidden>
           <div id="ruleTabs" role="tablist" aria-label="Decision Details">
@@ -199,32 +170,22 @@
             <button id="back" class="link">Back</button>
           </div>
           <div id="readings">
-          <h2 id="setupTitle">Set Your Reference</h2>
-              <p id="setupNote"></p>
-              <button class="primary" id="guided">Guided Setup</button>
-              <h3>Change From Reference</h3>
-          <dl id="measurements"></dl>
-
-          <progress id="reference-progress" max="100" value="0" aria-label="Reference progress" hidden></progress>
-          <button id="reference" class="link" aria-disabled="true">Quick Scan (8 s)</button>
+            <h2 id="setupTitle">Set Your Reference</h2>
+            <p id="setupNote"></p>
+            <button class="primary" id="guided">Guided Setup</button>
+            <dl id="measurements" hidden></dl>
+            <progress id="reference-progress" max="100" value="0" aria-label="Reference progress" hidden></progress>
+            <button id="reference" class="link" aria-disabled="true">Quick Scan (8 s)</button>
           </div>
         </section>
-        <div id="current" class="panel">
+        <div id="current">
           <section id="advice">
             <div id="currentState"></div>
             <p id="nextAction"></p>
             <button class="link" id="reviewPosture">View Posture Scores</button>
           </section>
-          <section id="nowValues">
-            <div class="row"><h2 id="measureTitle">Viewing Distance</h2></div>
-            <div class="row measurement"><strong id="measureValue">—</strong><span id="measureStatus"></span></div>
-            <div class="gauge"><b></b><i></i></div>
-            <div class="row endpoints"><span id="low"></span><span id="high"></span></div>
-            <div class="row angles"><span>Head Tilt <b id="tilt">—</b></span><span>Shoulders <b id="shoulders">—</b></span></div>
-          </section>
           <section class="breakRow">
-            <div class="ring" id="breakRing"><strong id="minutes">—</strong><small id="breakUnit">min</small></div>
-            <div><h2 id="breakTitle">Next Break</h2><p id="breakInfo"></p></div>
+            <span id="breakInfo"></span>
             <button id="breakAction">Take a Break</button>
           </section>
         </div>
@@ -235,25 +196,25 @@
         <p id="guidance" role="status"></p>
         <button id="refresh" class="link">Refresh</button>
       </footer>
-      <section id="overview">
+      <section id="history" hidden>
+        <details id="sessionStats">
+        <summary>Current Session <span id="sessionTime"></span><i data-lucide="chevron-down"></i></summary>
         <div class="sectionTitle row">
-          <div><h2>Session Summary</h2><span id="sessionTime"></span><small id="sampleNote" hidden>24 min of sample data</small></div>
           <select id="range" aria-label="Chart range" title="Time shown on both charts"><option value="0">Full Session</option><option value="900">15 min</option><option value="300">5 min</option><option value="60">1 min</option></select>
-          <button class="link" data-go="history">View History <i data-lucide="chevron-right"></i></button>
         </div>
         <div class="panel analysis">
           <div id="totals"></div>
           <div class="plots">
             <section>
               <div class="row">
-                <h2 id="chartTitle">Viewing Distance</h2>
+                <h2 id="chartTitle">Sideways Shift</h2>
               </div>
               <div class="plot" id="trend">
                 <canvas id="line" aria-label="Position over time"></canvas>
                 <input type="range" id="cursor" aria-label="Inspect position over time" min="0" max="0" />
                 <output id="hint" hidden></output>
               </div>
-              <div id="referenceKey"></div>
+              <div id="referenceKey">Reference 0%</div>
             </section>
             <section>
               <div class="row">
@@ -265,8 +226,7 @@
             </section>
           </div>
         </div>
-      </section>
-      <section id="history" hidden>
+        </details>
         <div class="row filters">
           <label>Session<select id="sessionChoice"></select></label>
           <label>Show<select id="filter"></select></label>
@@ -313,7 +273,6 @@
         <div class="panel">
           <label>Theme<select id="theme"><option value="light">Light</option><option value="dark">Dark</option></select></label>
           <label>Text Size<select id="size"><option value="16">Standard</option><option value="19">Large</option></select></label>
-          <label>Distance Units<select id="units"><option>cm</option><option>mm</option></select></label>
         </div>
       </section>
     </main>

@@ -1,18 +1,12 @@
-"""Run the posture checks on a repeating sequence of simulated landmarks."""
+"""Sample poses for the decision tests."""
 
 from math import cos, radians, sin
-from queue import Empty, Queue
-from threading import Event, Thread
-from time import monotonic, sleep
-import json
-import sys
 
 from decision.example import CALIBRATION, DEVICE, makeExamplePacket
 from decision.logic import DecisionLogic
 from decision.ergonomics import checkScreenPlacement
 from decision.posture import measurePosture
 from decisionFlow import decisionTrace
-from hubSession import postureReadings, readActions
 from postureAssessment import PostureAssessment
 
 
@@ -49,9 +43,6 @@ def landmarks(seconds):
     return points
 
 
-positions = ("auto", "neutral", "higher", "lower", "closer", "farther", "lean", "side")
-
-
 def seatedPose(position):
     # At neutral the desired screen center is [0, 300, 60] mm.
     points = landmarks(0)
@@ -65,18 +56,6 @@ def seatedPose(position):
             if position == "side":
                 point[0] += 50
     return points
-
-
-def assess(engine, points, frame, now):
-    view = {
-        "source_session_id": "demo",
-        "source_kind": "simulation",
-        "source_frame": frame,
-        "status": "tracking",
-        "capture_age_ms": 0,
-        "points": points,
-    }
-    return engine.assessFrame(view, now, mode="model_estimate")
 
 
 def deskPoints(points):
@@ -147,85 +126,3 @@ class MonitorDemo:
             self.logic.completed_at = now
             self.cancel()
         return result
-
-
-def main():
-    actions = Queue(maxsize=8)
-    closed = Event()
-    heartbeat = Event()
-    Thread(target=readActions, args=(sys.stdin, actions, closed, heartbeat, positions), daemon=True).start()
-    engine = PostureAssessment()
-    neutral = landmarks(0)
-    confirmations = {"supported": True, "camera_upright": True}
-    # Start with a reference from eight seconds of still samples.
-    now = monotonic()
-    assess(engine, neutral, 0, now - 8.1)
-    engine.startReference(confirmations)
-    for frame in range(1, 82):
-        assess(engine, neutral, frame, now - (81 - frame) / 10)
-
-    monitor = MonitorDemo()
-    motion = 0
-    position = "auto"
-    paused = False
-    saved = engine.reference
-    previous = lastPing = now
-    while not closed.is_set():
-        now = monotonic()
-        if heartbeat.is_set():
-            heartbeat.clear()
-            lastPing = now
-        if now - lastPing > 8:
-            return
-        try:
-            action = actions.get_nowait()
-            monitor.cancel()
-            if action in positions:
-                position = action
-                motion = 0
-                monitor.logic.reminders.clear()
-            elif action == "pause" or (action == "cancel" and engine.capture is not None):
-                paused = action == "pause"
-                engine.capture = None
-                engine.reference = saved
-                engine.markUnavailable("paused")
-            elif action == "resume":
-                paused = False
-            elif action == "reference" and not paused and engine.capture is None:
-                engine.startReference(confirmations)
-                position = "auto"
-                motion = 0
-        except Empty:
-            pass
-
-        if not paused:
-            if engine.capture is None and monitor.target is None:
-                motion += now - previous
-            points = landmarks(motion) if position == "auto" else seatedPose(position)
-            frame += 1
-            assess(engine, points, frame, now)
-            if engine.reference:
-                saved = engine.reference
-        previous = now
-        decision = None
-        if not paused and engine.capture is None and engine.reference:
-            decision = monitor.update(points, frame, now, engine.result["state"])
-            decision["position"] = position
-        readings = postureReadings(engine)
-        if readings and decision:
-            readings["distanceMm"] = decision["placement"]["distance_mm"]["value"]
-        print(json.dumps({
-            "state": "paused" if paused else "live",
-            "posture": "paused" if paused else engine.result["state"],
-            "capturing": engine.capture is not None,
-            "progress": int(engine.result["progress"] * 100),
-            "ready": not paused and engine.capture is None,
-            "readings": readings,
-            "points": points,
-            "decision": decision,
-        }), flush=True)
-        sleep(1 / 30)
-
-
-if __name__ == "__main__":
-    main()

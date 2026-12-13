@@ -5,16 +5,8 @@
 :root[data-theme="dark"] {
   --blue:#94bdff; --green:#6ce2bb; --orange:#ffd18c; --red:#ff92a7;
 }
-#workspace.flowView:not(.expanded) { grid-template-columns:minmax(0,28fr) minmax(0,72fr); gap:0; }
 #devicePanel { display:flex; align-items:center; gap:1rem; flex-wrap:wrap; }
 .flowView:not(.expanded) .previewFrame { border-radius:.6rem 0 0 .6rem; min-height:0; }
-#deviceBody { display:grid; grid-template-columns:41% 59%; background:var(--sheet); border-left:1px solid var(--line); border-radius:0 .6rem .6rem 0; }
-#poseControl { display:flex; gap:.5rem; align-items:center; margin-left:auto; color:var(--sub); font-size:.79rem; }
-#userPosition { color:var(--ink); font-size:.8rem; }
-.projection { min-width:0; position:relative; }
-.projection+.projection { border-left:1px solid var(--line); }
-.projection span { position:absolute; top:.55rem; left:.6rem; font-size:.74rem; font-weight:550; color:var(--sub); }
-.projection canvas { display:block; width:100%; height:clamp(14rem,30vh,23rem); }
 #result,#inspector { grid-column:1/-1; min-width:0; }
 #result { padding:1rem 0 .55rem; }
 #movementSummary { display:grid; grid-template-columns:1.35fr 1.2fr 1.5fr 1fr .85fr; gap:1rem; }
@@ -23,7 +15,6 @@
 #movementSummary span { color:var(--sub); font-size:.79rem; }
 #movementSummary b,#motionLabel { font-weight:600; font-size:.96rem; }
 #motionLabel { color:var(--blue); }
-.projection small { margin-left:.45rem; font-weight:400; }
 .lampLabel { color:var(--sub); font-size:.79rem; margin-right:-.6rem; }
 #lamp { border:0; background:none; padding:.3rem .4rem; cursor:help; }
 #lamp i { width:.72rem; height:.72rem; background:var(--lamp); border-radius:50%; box-shadow:0 0 0 1px #23364b45; }
@@ -104,15 +95,9 @@
 @media(max-width:49rem) {
   #workspace.flowView:not(.expanded) { grid-template-columns:minmax(0,1fr); }
   .flowView:not(.expanded) .previewFrame { min-height:15rem; border-radius:.6rem .6rem 0 0; }
-  #deviceBody { border-left:0; border-top:1px solid var(--line); border-radius:0 0 .6rem .6rem; }
   #ruleTabs button { padding:.55rem 0; font-size:.82rem; }
   #devicePanel { gap:.5rem; }
   .lampLabel { margin-right:0; }
-}
-@media(max-width:41rem) {
-  #deviceBody { grid-template-columns:minmax(0,1fr); }
-  .projection+.projection { border-left:none; border-top:1px solid var(--line); }
-  #poseControl { order:3; margin:0; flex-wrap:wrap; width:100%; justify-content:space-between; }
 }
 @media(max-width:36rem) {
   #devicePanel .row { gap:.3rem; }
@@ -124,31 +109,33 @@
   #decisions li,.logLabels { grid-template-columns:4rem 3.4rem 1fr; font-size:.76rem; }
 }
 
-#workspace:not(.flowView) #webcamReadings,.webcam #deviceBody,.webcam #movementSummary div:nth-child(n+4) { display:none; }
-#workspace.flowView.webcam:not(.expanded) { grid-template-columns:minmax(0,1fr) 15rem; gap:0 1.5rem; }
-.flowView.webcam:not(.expanded) .previewFrame { border-radius:.6rem; min-height:clamp(16rem,33vh,25rem); }
+#workspace.flowView:not(.expanded) { grid-template-columns:minmax(0,1fr) 15rem; gap:0 1.5rem; }
+.flowView:not(.expanded) .previewFrame { border-radius:.6rem; min-height:clamp(16rem,34vh,26rem); }
 #webcamReadings { display:flex; flex-direction:column; justify-content:center; gap:.9rem; }
 #webcamReadings dl>div { display:flex; align-items:baseline; justify-content:space-between; border-top:1px solid var(--line); padding:.68rem 0; }
 #webcamReadings dt { color:var(--sub); }
 #webcamReadings dd { font-size:1.02rem; font-weight:600; }
 #webcamReadings button:enabled { background:var(--blue); color:var(--panel); border-color:transparent; }
-.webcam #movementSummary { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.postureOnly #movementSummary { grid-template-columns:repeat(3,minmax(0,1fr)); }
 .posturePath #hold { --active:#47617b; }
 .posturePath #wait { --active:#08735f; }
 .posturePath #proposal { --active:#a04230; }
 @media(max-width:54rem) {
-  #workspace.flowView.webcam:not(.expanded) { grid-template-columns:minmax(0,1fr); }
+  #workspace.flowView:not(.expanded) { grid-template-columns:minmax(0,1fr); }
   #webcamReadings { padding-top:.9rem; }
   #webcamReadings dl { display:grid; grid-template-columns:repeat(3,1fr); gap:.5rem; }
   #webcamReadings dl>div { display:grid; }
   #movementSummary { grid-template-columns:repeat(3,minmax(0,1fr)); }
 }
 @media(max-width:35rem) {
-  #movementSummary,.webcam #movementSummary { gap:.5rem; }
+  #movementSummary,.postureOnly #movementSummary { gap:.5rem; }
   #movementSummary div+div { padding-left:.38rem; }
   #movementSummary b,#motionLabel { font-size:.81rem; }
   #webcamReadings dl { font-size:.8rem; }
-  .previewFrame.split #feed { right:0; bottom:50%; }
-  .previewFrame.split #rendered { left:0; top:50%; }
-  .flowView.webcam:not(.expanded) .previewFrame.split { min-height:28rem; }
 }
+
+
+.postureOnly #movementSummary div:nth-child(n+4) { display:none; }
+#workspace.expanded #webcamReadings { display:none; }
+#workspace.flowView:not(.expanded) { row-gap:0; }
+#result { padding-bottom:.25rem; }

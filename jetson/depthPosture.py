@@ -54,7 +54,7 @@ class DepthPosture:
         self.points = {}
         self.quality = {}
         if result.keypoints is None or len(result.keypoints) != 1:
-            self.assessment = PostureAssessment()
+            self.assessment.markUnavailable("tracking_lost")
             self.readyAt = None
             return "Keep one person in view"
 

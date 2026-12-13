@@ -1,7 +1,6 @@
 use std::{
     io::{BufRead, BufReader, Read, Write},
-    path::PathBuf,
-    process::{Child, Command, Stdio},
+    process::{Child, Stdio},
     sync::{Arc, Mutex},
     thread,
     time::{Duration, Instant},
@@ -12,15 +11,7 @@ use serde::{Deserialize, Serialize};
 use crate::session::Timeline;
 use crate::status::{SSH_PROFILE, ssh_command};
 
-const START_HUB: &str = r#"cd "$HOME/projects/jetson-yolo-pose" && export PYTHONPATH="jetson${PYTHONPATH:+:$PYTHONPATH}" && exec .venv/bin/python -B -u -m hubSession"#;
-
-#[derive(Clone, Copy, Deserialize, Serialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Source {
-    Demo,
-    Webcam,
-    Camera,
-}
+const START_HUB: &str = r#"cd "$HOME/projects/jetson-yolo-pose" && export PYTHONPATH="jetson${PYTHONPATH:+:$PYTHONPATH}" && exec .venv/bin/python -B -u -m hubSession --auto"#;
 
 #[derive(Clone, Copy, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "lowercase")]
@@ -41,7 +32,10 @@ pub struct Snapshot {
     message: Option<String>,
     notice: Option<String>,
     readings: Option<serde_json::Value>,
-    points: Option<serde_json::Value>,
+    #[serde(default)]
+    has_reference: bool,
+    #[serde(default)]
+    depth_scored: bool,
     anchors: Option<serde_json::Value>,
     tracking: Option<serde_json::Value>,
     decision: Option<serde_json::Value>,
@@ -77,7 +71,8 @@ impl Snapshot {
             message: message.map(str::to_owned),
             notice: None,
             readings: None,
-            points: None,
+            has_reference: false,
+            depth_scored: false,
             anchors: None,
             tracking: None,
             decision: None,
@@ -97,20 +92,6 @@ pub enum Action {
     Pause,
     Resume,
     Cancel,
-    Position(DemoPosition),
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum DemoPosition {
-    Auto,
-    Neutral,
-    Higher,
-    Lower,
-    Closer,
-    Farther,
-    Lean,
-    Side,
 }
 
 struct Latest {
@@ -120,7 +101,6 @@ struct Latest {
 }
 
 struct Session {
-    source: Source,
     child: Child,
     latest: Arc<Mutex<Latest>>,
     last_ping: Instant,
@@ -138,36 +118,13 @@ impl Drop for Session {
 pub struct Hub(Mutex<Option<Session>>);
 
 impl Hub {
-    pub fn start(&self, demo: Option<PathBuf>, source: Source) -> Result<(), String> {
+    pub fn start(&self) -> Result<(), String> {
         let mut current = self.0.lock().map_err(|_| "Camera session unavailable.")?;
         current.take();
 
-        let mut child = if let Some(script) = demo {
-            let mut command = Command::new(if cfg!(windows) { "python" } else { "python3" });
-            #[cfg(windows)]
-            {
-                use std::os::windows::process::CommandExt;
-                command.creation_flags(0x08000000);
-            }
-            command.args(["-E", "-S", "-B", "-u"]).arg(script);
-            command
-        } else {
-            let mut command = ssh_command();
-            command.args([
-                "-o",
-                "ServerAliveInterval=3",
-                "-o",
-                "ServerAliveCountMax=2",
-                SSH_PROFILE,
-            ]);
-            command.arg(if matches!(source, Source::Webcam) {
-                format!("{START_HUB} --webcam")
-            } else {
-                START_HUB.to_owned()
-            });
-            command
-        }
-        .stdin(Stdio::piped())
+        let mut child = ssh_command()
+            .args(["-o", "ServerAliveInterval=5", "-o", "ServerAliveCountMax=2", SSH_PROFILE, START_HUB])
+            .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
@@ -177,14 +134,13 @@ impl Hub {
             .take()
             .expect("camera stdout was configured as a pipe");
         let latest = Arc::new(Mutex::new(Latest {
-            timeline: Timeline::new(source),
+            timeline: Timeline::new(),
             snapshot: Snapshot::new(PreviewState::Starting, None),
             received_at: Instant::now(),
         }));
         let reader = Arc::clone(&latest);
         thread::spawn(move || read_stream(BufReader::new(output), &reader));
         *current = Some(Session {
-            source,
             child,
             latest,
             last_ping: Instant::now(),
@@ -231,7 +187,7 @@ impl Hub {
             self.stop_startup(expired_at);
             return Snapshot::new(
                 PreviewState::Failed,
-                Some("The camera did not start. Check the OAK-D and try again."),
+                Some("Camera unavailable. Check the USB connection."),
             );
         }
         if latest.snapshot.is_stale(latest.received_at.elapsed()) {
@@ -239,6 +195,7 @@ impl Hub {
                 PreviewState::Waiting,
                 Some("Waiting for a fresh camera frame."),
             );
+            waiting.has_reference = latest.snapshot.has_reference;
             if latest.snapshot.state == PreviewState::Paused {
                 waiting.posture = Some("paused".into());
             }
@@ -281,19 +238,6 @@ impl Hub {
             Action::Pause => b"pause\n",
             Action::Resume => b"resume\n",
             Action::Cancel => b"cancel\n",
-            Action::Position(_) if !matches!(session.source, Source::Demo) => {
-                return Err("Position controls are only available in Demo.".into());
-            }
-            Action::Position(position) => match position {
-                DemoPosition::Auto => b"auto\n",
-                DemoPosition::Neutral => b"neutral\n",
-                DemoPosition::Higher => b"higher\n",
-                DemoPosition::Lower => b"lower\n",
-                DemoPosition::Closer => b"closer\n",
-                DemoPosition::Farther => b"farther\n",
-                DemoPosition::Lean => b"lean\n",
-                DemoPosition::Side => b"side\n",
-            },
         };
         input
             .write_all(command)
@@ -314,7 +258,7 @@ fn read_stream(mut output: impl BufRead, latest: &Mutex<Latest>) {
             break;
         }
         if let Ok(mut snapshot) = serde_json::from_slice::<Snapshot>(&line) {
-            let has_frame = snapshot.jpeg.is_some() || snapshot.points.is_some();
+            let has_frame = snapshot.jpeg.is_some();
             if has_frame {
                 frame_id += 1;
                 snapshot.frame_id = frame_id;

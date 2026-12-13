@@ -8,11 +8,12 @@ export function webcamPose(s: Snapshot) {
   const count = a?.people === 1 ? points.filter(Boolean).length : 0;
   const readings = count === 5 && !s.capturing ? s.readings : null;
   const score = readings?.scores;
-  const metrics = [score?.side, score?.roll, score?.shoulders].filter(Boolean);
-  let side = readings?.side;
+  const metrics = Object.values(score ?? {});
+  const total = s.depthScored ? 6 : 3;
+  let side = readings?.sidePercent ?? readings?.side;
   let roll = readings?.roll;
   let shoulders = readings?.shoulders;
-  if (!readings && a?.people === 1 && a.aspect > 0) {
+  if (!s.hasReference && !readings && a?.people === 1 && a.aspect > 0) {
     const { rightEye, leftEye, rightShoulder, leftShoulder } = a;
     const tilt = (r: number[], l: number[]) =>
       Math.atan2(l[1] - r[1], (l[0] - r[0]) * a.aspect) * 180 / Math.PI;
@@ -24,7 +25,7 @@ export function webcamPose(s: Snapshot) {
         side = 50 * (leftShoulder[0] + rightShoulder[0] - leftEye[0] - rightEye[0]) / width;
     }
   }
-  const stage = !a ? -1 : a.people !== 1 ? 0 : count < 5 ? 1 : !readings ? 2 : metrics.length !== 3 ? 3 : 4;
+  const stage = !a ? -1 : a.people !== 1 ? 0 : count < 5 ? 1 : !readings ? 2 : metrics.length !== total ? 3 : 4;
   const verdict = s.posture === "adjust" ? "Adjust" : s.posture === "checking" ? "Checking" :
     s.posture === "aligned" ? "Good" : "—";
   const outcome = stage < 0 ? "" : stage < 4 ? "hold" :
@@ -32,7 +33,7 @@ export function webcamPose(s: Snapshot) {
   return {
     lastStep: stage === 4 ? 5 : stage,
     outcome,
-    count, side, roll, shoulders, stage,
+    total, count, side, roll, shoulders, stage,
     calibrated: !!readings,
     good: metrics.filter(m => m?.grade === "Good").length,
     verdict: stage === 4 ? verdict : "—",

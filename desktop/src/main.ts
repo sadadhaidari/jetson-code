@@ -19,9 +19,6 @@ const refresh = document.querySelector<HTMLButtonElement>("#refresh")!;
 const tools = document.querySelector<HTMLDetailsElement>("#tools")!;
 const summary = tools.querySelector("summary")!;
 const failure = document.querySelector<HTMLElement>("#failure")!;
-const cameraSource = document.querySelector<HTMLInputElement>('input[value="camera"]')!;
-const webcamSource = document.querySelector<HTMLInputElement>('input[value="webcam"]')!;
-
 const refreshInterval = 15_000;
 const staleAfter = 30_000;
 let lastCheckAt = 0;
@@ -35,9 +32,7 @@ function setGuidance(state: string, description: string) {
 }
 
 function renderStatus(status: DeviceStatus) {
-  if (webcamSource.checked && status.connected) {
-    status.camera = status.webcam ? "connected" : "disconnected";
-  }
+  if (status.connected && status.webcam) status.camera = "connected";
   jetson.dataset.state = status.connected ? "connected" : "disconnected";
   jetson.textContent = status.connected ? "connected" : "not connected";
   camera.dataset.state = status.camera;
@@ -50,7 +45,7 @@ function renderStatus(status: DeviceStatus) {
   if (!status.connected) {
     setGuidance("attention", status.issue ?? "Check the Jetson connection.");
   } else if (status.camera === "disconnected") {
-    setGuidance("attention", webcamSource.checked ? "Connect a USB webcam to the Jetson." : "Plug the OAK-D into the Jetson over USB.");
+    setGuidance("attention", "Connect a camera to the Jetson.");
   } else if (status.camera === "connected") {
     setGuidance("ready", "");
   } else {
@@ -59,7 +54,7 @@ function renderStatus(status: DeviceStatus) {
 }
 
 async function checkStatus() {
-  if (isChecking || !isHomeVisible || !(cameraSource.checked || webcamSource.checked)) return;
+  if (isChecking || !isHomeVisible) return;
   isChecking = true;
   refresh.setAttribute("aria-disabled", "true");
   if (Date.now() - lastCheckAt > staleAfter) {
@@ -105,17 +100,13 @@ function setHomeVisibility(visible: boolean) {
   isHomeVisible = visible;
   setHubVisibility(visible);
   window.clearInterval(timer);
-  if (visible && (cameraSource.checked || webcamSource.checked)) {
+  if (visible) {
     void checkStatus();
     timer = window.setInterval(checkStatus, refreshInterval);
   }
 }
 
 refresh.addEventListener("click", () => void checkStatus());
-document.querySelector(".source")!.addEventListener("change", () => {
-  lastCheckAt = 0;
-  setHomeVisibility(isHomeVisible);
-});
 document.querySelector("#desktop")!.addEventListener("click", () => void openTool("open_desktop"));
 document.querySelector("#ssh")!.addEventListener("click", () => void openTool("open_ssh"));
 

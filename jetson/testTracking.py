@@ -68,6 +68,91 @@ class TrackingTests(unittest.TestCase):
             self.assertIsNone(camera.readyAt)
             rows[index][2] = 1
 
+    def testReferenceSurvivesTrackingLoss(self):
+        from webcam import WebcamPosture
+        from hubSession import TrackingSession
+
+        camera = WebcamPosture()
+        session = TrackingSession(camera)
+        row = Mock()
+        keys = Mock(data=[row])
+        keys.__len__ = lambda self: 1
+        result = SimpleNamespace(keypoints=keys, orig_shape=(360, 640))
+        points = [[320, 130, 1], [350, 100, 1], [290, 100, 1],
+                  [0, 0, 0], [0, 0, 0], [430, 240, 1], [210, 240, 1]]
+        row.cpu.return_value.numpy.return_value = points
+
+        def frame(i):
+            camera.checkImage(result, i, i / 30)
+            session.settleReference()
+            return session.status()
+
+        frame(0)
+        with patch("depthPosture.monotonic", return_value=0):
+            session.apply("reference")
+        for i in range(1, 243):
+            points[1][1] = 119 if i == 70 else 100
+            frame(i)
+        saved = camera.assessment.reference
+        self.assertIsNotNone(saved)
+        self.assertEqual(session.status()["posture"], "aligned")
+        for i, count in enumerate([0, 2, 0], 243):
+            keys.__len__ = lambda self: count
+            state = frame(i)
+            self.assertTrue(state["hasReference"])
+            self.assertIsNone(state["readings"])
+            self.assertFalse(state["ready"])
+        keys.__len__ = lambda self: 1
+        self.assertEqual(frame(246)["posture"], "aligned")
+        session.apply("pause")
+        session.apply("resume")
+        self.assertEqual(frame(247)["posture"], "aligned")
+
+        with patch("depthPosture.monotonic", return_value=247/30):
+            session.apply("reference")
+        for i in range(248, 491):
+            points[1][1] = 125 if i % 2 else 100
+            frame(i)
+        self.assertIs(camera.assessment.reference, saved)
+        points[1][1] = 100
+        self.assertEqual(frame(491)["posture"], "aligned")
+        self.assertFalse(TrackingSession(WebcamPosture()).status()["hasReference"])
+
+    def testDepthScoresRequireTheSameScan(self):
+        from hubSession import cameraStatus, TrackingSession
+
+        image = TrackingSession(Mock())
+        depth = TrackingSession(Mock())
+        for session, unit in [(image, "percent"), (depth, "mm")]:
+            session.status = lambda unit=unit: {"posture": "aligned", "readings": {"unit": unit}}
+            assessment = session.posture.assessment
+            assessment.result = {"reason": "within_reference"}
+            assessment.capture = None
+            assessment.reference = None
+            session.apply("reference", 12)
+            assessment.reference = {"width": 400}
+            session.settleReference()
+        self.assertTrue(cameraStatus(image, depth)["depthScored"])
+
+        image.apply("reference", 30)
+        depth.apply("reference", 30)
+        image.posture.assessment.reference = {"width": 420}
+        depth.posture.assessment.reference = None
+        image.settleReference()
+        depth.settleReference()
+        self.assertEqual(depth.posture.assessment.reference["width"], 400)
+        status = cameraStatus(image, depth)
+        self.assertFalse(status["depthScored"])
+        self.assertEqual(status["readings"]["unit"], "percent")
+
+    def testDepthReferenceSurvivesMissingPerson(self):
+        camera = DepthPosture(np.eye(3))
+        saved = {"width": 400, "values": {}}
+        camera.assessment.reference = saved
+        camera.checkPose(SimpleNamespace(keypoints=None), None, 1, 0, 1)
+        self.assertIs(camera.assessment.reference, saved)
+        self.assertIsNone(camera.readyAt)
+
     def testPostureScores(self):
         from postureAssessment import PostureAssessment
         from hubSession import postureReadings

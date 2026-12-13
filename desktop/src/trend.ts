@@ -1,6 +1,5 @@
 type Sample = [number, number | null];
 
-// Group by time because the demo history and live readings have different sample rates.
 export function trendPoints(samples: Sample[], width: number): Sample[] {
   if (samples.length < 3) return samples;
   const span = samples.at(-1)![0] - samples[0][0];

@@ -37,11 +37,10 @@ function set(id: string, value: string) {
   if (field.textContent !== value) field.textContent = value;
 }
 
-function note(data: Tracking | null | undefined, demo: boolean, webcam: boolean, state: string) {
-  if (demo) return "Choose Webcam or OAK-D for live readings.";
+function note(data: Tracking | null | undefined, hasDepth: boolean, state: string) {
   if (state === "paused") return "Tracking paused.";
   if (!data) return "Waiting for camera data.";
-  if (webcam) return "Webcam measures 2D position. Depth and movement estimates need the OAK-D.";
+  if (!hasDepth) return "No valid depth readings.";
   if (!data.paired) return "Waiting for a fresh RGB and depth pair.";
   if (!data.modelLoaded) return "Movement model unavailable.";
   if (!data.window) return "Keep your eyes, nose and shoulders in view with valid depth.";
@@ -49,7 +48,7 @@ function note(data: Tracking | null | undefined, demo: boolean, webcam: boolean,
   return "Experimental score. It cannot move the arm.";
 }
 
-export function showTracking(snapshot: Snapshot, demo: boolean, webcam: boolean) {
+export function showTracking(snapshot: Snapshot, hasDepth: boolean) {
   const data = snapshot.state === "live" ? snapshot.tracking : null;
   set("engine", data ? "YOLO (" + data.backend + ")" : "Jetson");
   set("sampleId", data ? "Frame " + data.frame : "");
@@ -64,5 +63,5 @@ export function showTracking(snapshot: Snapshot, demo: boolean, webcam: boolean)
   set("pairGap", data?.pairGapMs == null ? "—" : data.pairGapMs.toFixed(1) + " ms");
   set("windowCount", data?.modelLoaded ? data.window + " / 60" : "—");
   set("movement", data?.advice ? Math.round(data.advice.probability * 100) + "%" : "—");
-  set("trackingNote", note(data, demo, webcam, snapshot.state));
+  set("trackingNote", note(data, hasDepth, snapshot.state));
 }

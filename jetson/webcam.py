@@ -75,7 +75,7 @@ class WebcamPosture(DepthPosture):
 
     def checkImage(self, result, frame, now, ageMs=0):
         if result.keypoints is None or len(result.keypoints) != 1:
-            self.assessment = ImageAssessment()
+            self.assessment.markUnavailable("tracking_lost")
             self.readyAt = None
             return
         keypoints = result.keypoints.data[0].cpu().numpy()

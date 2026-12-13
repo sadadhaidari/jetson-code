@@ -1,6 +1,6 @@
 # EAMA
 
-[Desktop](desktop/) shows posture, calibration and session history. Start here to run the demo.
+[Desktop](desktop/) shows posture, calibration and session history.
 
 [Jetson](jetson/) runs YOLO on the webcam or OAK-D.
 

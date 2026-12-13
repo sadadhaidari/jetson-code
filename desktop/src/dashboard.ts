@@ -4,12 +4,12 @@ import {
   CircleUserRound,
   Monitor,
   Workflow,
-  LayoutDashboard,
+  Camera,
   ScanFace,
   History,
   Settings2,
   ChevronDown,
-  ChevronRight,
+
   Terminal,
   Maximize2,
   ArrowUpRight,
@@ -22,32 +22,26 @@ createIcons({
     CircleUserRound,
     Monitor,
     Workflow,
-    LayoutDashboard,
+    Camera,
     ScanFace,
     History,
     Settings2,
     ChevronDown,
-    ChevronRight,
+
     Terminal,
     Maximize2,
     ArrowUpRight,
   },
 });
 
-type Source = "demo" | "webcam" | "camera";
 type Interval = { kind: string; start: number; end: number };
 interface Timeline {
-  source: Source;
   started: number;
   elapsed: number;
   intervals: Interval[];
   samples: [number, number | null][];
 }
 const names: Record<string, string> = {
-  demo: "Demo",
-  webcam: "Webcam",
-  camera: "OAK-D",
-  upright: "Upright",
   aligned: "Aligned",
   reclined: "Reclined",
   checking: "Checking",
@@ -113,7 +107,7 @@ function clock(log: Timeline, second: number, precise = false) {
 }
 
 function sessionName(log: Timeline) {
-  return names[log.source] + " at " + clock(log, 0, true) + " (" + duration(log.elapsed) + ")";
+  return clock(log, 0, true) + " (" + duration(log.elapsed) + ")";
 }
 
 const tabs = Array.from(document.querySelectorAll<HTMLButtonElement>("#ruleTabs button"));
@@ -170,7 +164,7 @@ function go(view: string, kind = "all", rows?: Interval[]) {
   const preview = view === "overview" || view === "calibration" || view === "tracking" || view === "flow";
   workspace.hidden = !preview;
   workspace.classList.toggle("flowView", view === "flow");
-  for (const id of ["devicePanel", "deviceBody", "result", "inspector"])
+  for (const id of ["devicePanel", "webcamReadings", "result", "inspector"])
     byId(id).hidden = view !== "flow";
   if (view === "flow") {
     if (!byId("follow").hidden) byId("follow").click();
@@ -179,14 +173,16 @@ function go(view: string, kind = "all", rows?: Interval[]) {
   byId("readout").hidden = view === "overview";
   byId(view === "overview" ? "currentState" : "readout").prepend(document.querySelector(".condition")!);
   setExpanded(false);
-  document.querySelector<HTMLElement>(".source")!.hidden = !preview;
   document.querySelector<HTMLElement>(".transport")!.hidden = !preview;
-  byId("devices").hidden = !preview || source() === "demo";
-  for (const id of ["overview", "history", "calibration", "settings", "tracking"])
+  byId("devices").hidden = !preview;
+  for (const id of ["history", "calibration", "settings", "tracking"])
     byId(id).hidden = id !== view;
   byId("current").hidden = view !== "overview";
-  if (view === "overview") renderOverview();
-  if (view === "history") renderSessions(kind, rows);
+  if (view === "history") {
+    byId<HTMLDetailsElement>("sessionStats").open = false;
+    renderSessions(kind, rows);
+  }
+  if (view === "overview" || view === "history") renderOverview();
   window.scrollTo(0, 0);
 }
 
@@ -206,22 +202,8 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") setExpanded(false);
 });
 
-function source() {
-  return document.querySelector<HTMLInputElement>("input[name=source]:checked")!.value as Source;
-}
-
-function position() {
-  if (source() === "webcam")
-    return { title: "Sideways Shift", unit: "%", low: -20, high: 20, ref: 0, scale: 1 };
-  const scale = select("units").value === "cm" ? 10 : 1;
-  if (source() === "camera")
-    return { title: "Forward Shift", unit: select("units").value, low: -150, high: 150, ref: 0, scale };
-  return { title: "Viewing Distance", unit: select("units").value, low: 500, high: 1000, ref: Math.hypot(650, 200), scale };
-}
-
 function format(value: number) {
-  const { scale, unit } = position();
-  return Number((value / scale).toFixed(1)) + (unit === "%" ? "" : " ") + unit;
+  return Number(value.toFixed(1)) + "%";
 }
 
 export function showReading(snapshot: Snapshot) {
@@ -231,34 +213,6 @@ export function showReading(snapshot: Snapshot) {
     breakRequested = false;
   }
   latest = snapshot;
-  const mode = source();
-  const { title, low, high, ref } = position();
-  const reading = snapshot.readings;
-  const measurement = mode === "demo" ? reading?.distanceMm : mode === "webcam" ? reading?.side : reading?.forward;
-  const value = snapshot.state === "live" ? measurement ?? null : null;
-  text("measureTitle", title);
-  text("chartTitle", title);
-  text("referenceKey", (mode === "demo" ? "Target " : "Reference ") + format(ref));
-  text("measureValue", value === null ? "—" : format(value));
-  text(
-    "measureStatus",
-    value !== null
-      ? (mode === "demo" ? "Target " : "Ref. ") + format(ref)
-      : snapshot.posture === "uncalibrated"
-        ? "Set reference"
-        : "No reading",
-  );
-  const angle = (degrees?: number | null) =>
-    degrees == null || snapshot.state !== "live" ? "—" : Number(degrees.toFixed(1)) + "°";
-  text("tilt", angle(reading?.roll));
-  text("shoulders", angle(reading?.shoulders));
-  text("low", format(low));
-  text("high", format(high));
-  const pointer = document.querySelector<HTMLElement>(".gauge i")!;
-  pointer.hidden = value === null;
-  const percent = (n: number) => Math.min(100, Math.max(0, ((n - low) * 100) / (high - low))) + "%";
-  if (value !== null) pointer.style.left = percent(value);
-  document.querySelector<HTMLElement>(".gauge b")!.style.left = percent(ref);
   if (snapshot.state !== "live") byId("reminder").hidden = true;
 }
 
@@ -285,11 +239,8 @@ export function startTimeline() {
   const version = revision;
   async function refresh() {
     const result = await invoke<Timeline | null>("session_timeline").catch(() => null);
-    if (!result || version !== revision || result.source !== source()) return;
+    if (!result || version !== revision) return;
     if (session && result.elapsed < session.elapsed) return;
-    if (result.source === "demo") {
-      for (const row of result.intervals) if (row.kind === "aligned") row.kind = "upright";
-    }
     const first = !session;
     if (session) Object.assign(session, result);
     else session = result;
@@ -297,7 +248,7 @@ export function startTimeline() {
       if (first) renderSessions();
       else updateHistory();
     }
-    if (page === "overview") renderOverview();
+    if (page === "overview" || page === "history") renderOverview();
     checkReminders(result);
     if (latest.state === "failed" || latest.state === "off") window.clearInterval(tick);
   }
@@ -357,16 +308,10 @@ function renderOverview() {
   const { interval, remaining } = log ? breakTime(log) : { interval: 0, remaining: 0 };
   const paused = latest.state === "paused";
   const off = !log || !["live", "paused"].includes(latest.state);
-  text("breakTitle", paused ? "Paused" : interval && !remaining ? "Break Due" : "Next Break");
-  text("breakInfo", interval ? "Every " + duration(interval) : "Reminders off");
-  text("minutes", interval ? String(Math.ceil(remaining / 60)) : "—");
-  byId("breakUnit").hidden = !interval;
-  byId("breakRing").title = interval ? duration(remaining) + " remaining" : "Reminders off";
-  byId("breakRing").style.background =
-    "conic-gradient(var(--plot) " + (interval ? 100 - (remaining * 100) / interval : 0) + "%,var(--fill) 0)";
-  text("breakAction", paused ? "Resume" : "Take a Break");
+  text("breakInfo", paused || !interval ? "" : remaining ? "Break in " + Math.ceil(remaining / 60) + " min" : "Break Due");
+  document.querySelector<HTMLElement>(".breakRow")!.hidden = off || paused || !interval;
   byId<HTMLButtonElement>("breakAction").disabled = off;
-  byId("sampleNote").hidden = log?.source !== "demo";
+  if (page !== "history") return;
   text(
     "sessionTime",
     log
@@ -375,6 +320,7 @@ function renderOverview() {
           clock(log, elapsed)
       : "No active session",
   );
+  if (!byId<HTMLDetailsElement>("sessionStats").open) return;
   const stats = [
     ["Tracked Time", duration(tracked)],
     ["Posture Events", events.length],
@@ -387,6 +333,8 @@ function renderOverview() {
   drawBars();
   drawTrend();
 }
+
+byId("sessionStats").ontoggle = renderOverview;
 
 function renderBreakdown(log?: Timeline) {
   const elapsed = log?.elapsed ?? 0;
@@ -452,7 +400,7 @@ function drawTrend() {
   const end = log?.elapsed ?? 0;
   const start = Math.max(0, end - (Number(range.value) || end));
   const samples = log?.samples.filter(([second]) => second >= start) ?? [];
-  const { scale, unit, ref } = position();
+  const ref = 0;
   const values = samples.flatMap(([, value]) => (value === null ? [] : [value]));
   pen.font = "12px Segoe UI, sans-serif";
   pen.fillStyle = color("sub");
@@ -463,7 +411,7 @@ function drawTrend() {
     pen.fillText("Waiting for readings", width / 2, height / 2);
     return;
   }
-  const step = source() === "webcam" ? 5 : 20;
+  const step = 5;
   const min = Math.floor(values.reduce((a, b) => Math.min(a, b), ref - step) / step) * step;
   const max = Math.ceil(values.reduce((a, b) => Math.max(a, b), ref + step) / step) * step;
   const x = (second: number) => 46 + ((width - 57) * (second - start)) / Math.max(1, end - start);
@@ -483,7 +431,7 @@ function drawTrend() {
     pen.moveTo(46, y(value));
     pen.lineTo(width - 10, y(value));
     pen.stroke();
-    pen.fillText(value / scale + " " + unit, 0, y(value) + 4);
+    pen.fillText(format(value), 0, y(value) + 4);
   }
   pen.fillText(clock(log, start, true), 46, height - 4);
   pen.textAlign = "right";
@@ -674,7 +622,7 @@ function renderSessions(kind = "all", rows?: Interval[]) {
     const aStats = totals(selected),
       bStats = totals(b);
     const rows = [
-      ["Session", names[selected.source] + " at " + clock(selected, 0, true), names[b.source] + " at " + clock(b, 0, true)],
+      ["Session", clock(selected, 0, true), clock(b, 0, true)],
       ["Tracked", duration(aStats.tracked), duration(bStats.tracked)],
       ["Events", aStats.events.length, bStats.events.length],
       ["Time in Events", duration(aStats.seconds), duration(bStats.seconds)],
@@ -806,7 +754,6 @@ remove.onclick = () => {
   }
   const id = profile.value;
   for (const control of settings) localStorage.removeItem(key(control.id));
-  localStorage.removeItem("introSeen." + id);
   delete profiles[id];
   localStorage.setItem("profiles", JSON.stringify(profiles));
   profile.remove(profile.selectedIndex);

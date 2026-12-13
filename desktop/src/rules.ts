@@ -19,7 +19,7 @@ const checks = [
   ["downward_angle_deg","Downward Angle","15–20°","How far below the horizontal line of sight the screen center sits."],
   ["screen_in_front","In Front","> 0 mm","The screen must be in front of the viewing point along the desk depth axis."],
   ["lateral_offset_mm","Side Offset","—","The side gap between the viewing point and the screen center. This tolerance comes from the setup."],
-  ["screen_top_above_reference_mm","Top Edge","≤ 0 mm","The top edge should be at or below eye level. Demo assumes a 300 mm tall panel."],
+  ["screen_top_above_reference_mm","Top Edge","≤ 0 mm","The top edge should be at or below eye level."],
 ].map(([key,name,goal,tip])=>({key,goal,...row("screenRules",name,tip,3)}));
 
 const axes = ["Side","Height","Depth"].map((name,i)=>({

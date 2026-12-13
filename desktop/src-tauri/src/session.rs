@@ -1,8 +1,6 @@
 use serde::Serialize;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
-use crate::hub::Source;
-
 #[derive(Clone, Serialize)]
 pub struct Interval {
     kind: &'static str,
@@ -12,7 +10,6 @@ pub struct Interval {
 
 #[derive(Clone, Serialize)]
 pub struct Timeline {
-    pub source: Source,
     started: u64,
     pub elapsed: u64,
     pub intervals: Vec<Interval>,
@@ -22,9 +19,8 @@ pub struct Timeline {
 }
 
 impl Timeline {
-    pub fn new(source: Source) -> Self {
-        let mut log = Self {
-            source,
+    pub fn new() -> Self {
+        Self {
             started: SystemTime::now()
                 .duration_since(UNIX_EPOCH)
                 .unwrap_or_default()
@@ -33,35 +29,7 @@ impl Timeline {
             intervals: Vec::new(),
             samples: Vec::new(),
             origin: Instant::now(),
-        };
-        if matches!(source, Source::Demo) {
-            // The 24-minute session presented in Sprint I.
-            for (kind, seconds) in [
-                ("upright", 300),
-                ("slouch", 40),
-                ("upright", 220),
-                ("reclined", 120),
-                ("side", 30),
-                ("upright", 250),
-                ("slouch", 40),
-                ("upright", 140),
-                ("reclined", 120),
-                ("side", 30),
-                ("slouch", 40),
-                ("upright", 110),
-            ] {
-                log.extend(kind, log.elapsed + seconds);
-            }
-            log.started -= log.elapsed * 1000;
-            let distances = [
-                650, 648, 652, 651, 645, 638, 649, 650, 654, 665, 671, 668, 657, 650, 647, 646,
-                651, 659, 675, 682, 667, 653, 651, 648, 650,
-            ];
-            for (minute, value) in distances.into_iter().enumerate() {
-                log.samples.push((minute as u64 * 60, Some(value as f64)));
-            }
         }
-        log
     }
 
     fn extend(&mut self, kind: &'static str, end: u64) {
@@ -78,12 +46,7 @@ impl Timeline {
     }
 
     pub fn record(&mut self, posture: Option<&str>, readings: Option<&serde_json::Value>) {
-        let offset = if matches!(self.source, Source::Demo) {
-            1440
-        } else {
-            0
-        };
-        let second = offset + self.origin.elapsed().as_secs();
+        let second = self.origin.elapsed().as_secs();
         if second <= self.elapsed {
             return;
         }
@@ -103,11 +66,7 @@ impl Timeline {
             },
             _ => "missing",
         };
-        let value = readings.and_then(|r| match self.source {
-            Source::Webcam => r["side"].as_f64(),
-            Source::Camera => r["forward"].as_f64(),
-            Source::Demo => r["distanceMm"].as_f64(),
-        });
+        let value = readings.and_then(|r| r["sidePercent"].as_f64());
         self.append(second, kind, value);
     }
 
@@ -143,7 +102,7 @@ mod tests {
 
     #[test]
     fn thinning_keeps_a_one_second_gap() {
-        let mut log = Timeline::new(Source::Camera);
+        let mut log = Timeline::new();
         for second in 1..=3601 {
             if second == 101 {
                 log.append(second, "missing", None);
@@ -156,22 +115,8 @@ mod tests {
     }
 
     #[test]
-    fn sessions_keep_sources_and_gaps_separate() {
-        let mut demo = Timeline::new(Source::Demo);
-        assert_eq!(demo.elapsed, 1440);
-        assert_eq!(
-            demo.intervals
-                .iter()
-                .filter(|row| matches!(row.kind, "slouch" | "side"))
-                .count(),
-            5
-        );
-        demo.origin -= std::time::Duration::from_secs(1);
-        let reading = serde_json::json!({"distanceMm": 742.5, "forward": 20});
-        demo.record(Some("aligned"), Some(&reading));
-        assert_eq!(demo.samples.last().unwrap().1, Some(742.5));
-
-        let mut camera = Timeline::new(Source::Webcam);
+    fn live_session_starts_empty_and_preserves_gaps() {
+        let mut camera = Timeline::new();
         assert!(camera.samples.is_empty());
         camera.append(1, "side", Some(10.0));
         camera.append(2, "side", Some(12.0));

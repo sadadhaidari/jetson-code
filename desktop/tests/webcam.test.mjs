@@ -41,3 +41,21 @@ test("calibrated readings come from the Jetson and clear on tracking loss", () =
   assert.equal(webcamPose({...measured, anchors: {...anchors, people: 2}}).count, 0);
   assert.equal(webcamPose({...measured, anchors: {...anchors, nose: undefined}}).stage, 1);
 });
+
+test("a saved reference with missing readings shows no raw angles or scores", () => {
+  const result = webcamPose({...live, hasReference: true});
+  assert.equal(result.roll, undefined);
+  assert.equal(result.side, undefined);
+  assert.equal(result.verdict, "—");
+});
+
+test("depth scores keep the chart in percent of shoulder width", () => {
+  const scores = Object.fromEntries(["forward","side","pitch","turn","roll","shoulders"]
+    .map(name => [name, {grade: "Good"}]));
+  const readings = {side: 40, sidePercent: 10, scores};
+  const result = webcamPose({...live, hasReference: true, readings, depthScored: true, posture: "aligned"});
+  assert.equal(result.total, 6);
+  assert.equal(result.good, 6);
+  assert.equal(result.side, 10);
+  assert.equal(result.verdict, "Good");
+});

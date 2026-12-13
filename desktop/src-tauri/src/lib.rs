@@ -35,26 +35,12 @@ async fn open_ssh(window: WebviewWindow) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn start_preview(
-    window: WebviewWindow,
-    hub: State<'_, hub::Hub>,
-    source: Option<hub::Source>,
-) -> Result<(), String> {
+fn start_preview(window: WebviewWindow, hub: State<'_, hub::Hub>) -> Result<(), String> {
     check_home(&window)?;
     if !window.is_visible().unwrap_or(false) {
         return Err("Open Home before starting the camera.".into());
     }
-    let source = source.unwrap_or(hub::Source::Camera);
-    let script = if matches!(source, hub::Source::Demo) {
-        let resources = window
-            .path()
-            .resource_dir()
-            .map_err(|_| "Demo files unavailable.")?;
-        Some(resources.join("posture/demo.py"))
-    } else {
-        None
-    };
-    hub.start(script, source)
+    hub.start()
 }
 
 #[tauri::command]

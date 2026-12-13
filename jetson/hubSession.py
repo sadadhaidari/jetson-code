@@ -37,6 +37,7 @@ def postureReadings(assessment):
                 "value": measurement["score"],
                 "grade": measurement["grade"],
             }
+    readings["sidePercent"] = result["measurements"]["head_side_ratio"]["change"] * 100
     return readings
 
 
@@ -49,13 +50,13 @@ def cameraAnchors(result, points):
     return anchors
 
 
-def readActions(source, actions, closed, heartbeat, demoPositions=()):
+def readActions(source, actions, closed, heartbeat):
     try:
         for line in source:
             action = line.strip()
             if action == "ping":
                 heartbeat.set()
-            elif action in ("reference", "pause", "resume", "cancel") or action in demoPositions:
+            elif action in ("reference", "pause", "resume", "cancel"):
                 actions.put(action)
     finally:
         closed.set()
@@ -65,15 +66,18 @@ class TrackingSession:
     def __init__(self, posture):
         self.posture = posture
         self.paused = False
+        self.referenceScan = None
+        self.pendingScan = None
         self.previousReference = None
         self.notice = None
 
-    def apply(self, action):
+    def apply(self, action, scanId=None):
         self.notice = None
         if action == "cancel" and self.posture.assessment.capture is None:
             return
         if action in ("pause", "cancel"):
             self.paused = action == "pause"
+            self.pendingScan = None
             if self.previousReference is not None:
                 owner, reference = self.previousReference
                 if self.posture.assessment is owner and owner.capture is not None:
@@ -86,6 +90,7 @@ class TrackingSession:
             owner = self.posture.assessment
             reference = owner.reference
             if self.posture.startReference():
+                self.pendingScan = scanId
                 self.previousReference = (owner, reference) if reference is not None else None
             else:
                 self.notice = "Keep your head and shoulders in view, then try setting the reference again."
@@ -98,12 +103,20 @@ class TrackingSession:
             "ready": not self.paused and self.posture.readyAt is not None,
             "progress": int(posture["progress"] * 100),
             "notice": self.notice,
+            "hasReference": self.posture.assessment.reference is not None,
             "capturing": self.posture.assessment.capture is not None,
             "readings": postureReadings(self.posture.assessment),
         }
 
     def settleReference(self):
+        assessment = self.posture.assessment
+        if self.pendingScan is not None and assessment.capture is None:
+            if assessment.reference is not None:
+                self.referenceScan = self.pendingScan
+            self.pendingScan = None
         if self.previousReference is None:
+            if self.posture.assessment.result["reason"] == "reference_unstable":
+                self.notice = "Scan unstable. Hold still and retry."
             return
         owner, reference = self.previousReference
         if self.posture.assessment is not owner:
@@ -113,6 +126,19 @@ class TrackingSession:
                 owner.reference = reference
                 self.notice = "The new reference was unstable. EAMA kept your previous reference."
             self.previousReference = None
+
+
+def cameraStatus(session, depthSession=None):
+    status = session.status()
+    status["depthScored"] = False
+    # An unsuccessful rescan can leave an older depth reference in memory.
+    if (depthSession and status["readings"] and session.referenceScan is not None
+            and session.referenceScan == depthSession.referenceScan):
+        depth = depthSession.status()
+        if depth["readings"]:
+            # Use one complete set of scores. Never substitute image units for millimeters.
+            status.update(posture=depth["posture"], readings=depth["readings"], depthScored=True)
+    return status
 
 
 def streamCamera(send, actions, closed, heartbeat, webcam=False):
@@ -126,15 +152,16 @@ def streamCamera(send, actions, closed, heartbeat, webcam=False):
     except ImportError:
         flow = None
 
+    from webcam import WebcamPosture, openWebcam, webcamFrames
     if webcam:
-        from webcam import WebcamPosture, openWebcam, webcamFrames
         camera = openWebcam()
     else:
         from oakCamera import captureAgeMs, depthMatches, oakPackets, openOakQueue, pairGapMs
         camera = openOakQueue(True)
 
     with camera as (cameraQueue, intrinsics):
-        session = TrackingSession(WebcamPosture() if webcam else DepthPosture(intrinsics))
+        session = TrackingSession(WebcamPosture())
+        depthSession = None if webcam else TrackingSession(DepthPosture(intrinsics))
         model, backend = loadPose()
         tracking = Tracking(backend, webcam)
         lastHeartbeat = monotonic()
@@ -148,10 +175,17 @@ def streamCamera(send, actions, closed, heartbeat, webcam=False):
 
             while True:
                 try:
-                    session.apply(actions.get_nowait())
+                    action = actions.get_nowait()
+                    session.apply(action, frame)
+                    if depthSession:
+                        if action != "reference":
+                            depthSession.apply(action)
+                        elif session.pendingScan == frame:
+                            depthSession.apply("cancel")
+                            depthSession.apply("reference", frame)
                     if session.paused:
                         tracking.reset()
-                    send(session.status())
+                    send(cameraStatus(session, depthSession))
                 except Empty:
                     break
 
@@ -177,19 +211,23 @@ def streamCamera(send, actions, closed, heartbeat, webcam=False):
                     timestamp = rgb.getTimestampDevice().total_seconds()
                     depthMm = depth.getFrame() if depthMatches(rgb, depth) else None
                     age = captureAgeMs(rgb)
-                    session.posture.checkPose(result, depthMm, index, age, monotonic())
-                    report = tracking.report(result, session.posture, index, timestamp, inferenceMs,
+                    now = monotonic()
+                    session.posture.checkImage(result, index, now, age)
+                    depthSession.posture.checkPose(result, depthMm, index, age, now)
+                    depthSession.settleReference()
+                    report = tracking.report(result, depthSession.posture, index, timestamp, inferenceMs,
                                              pairGapMs(rgb, depth), age)
                 session.settleReference()
                 anchors = cameraAnchors(result, report["points"])
 
             success, encoded = cv2.imencode(".jpg", image, [cv2.IMWRITE_JPEG_QUALITY, 75])
             if success:
+                status = cameraStatus(session, depthSession)
                 send({
-                    **session.status(),
+                    **status,
                     "anchors": anchors,
                     "tracking": report,
-                    "decision": flow.update(report, session.posture.assessment.result["state"]) if flow and report else None,
+                    "decision": flow.update(report, status["posture"]) if flow and report else None,
                     "jpeg": base64.b64encode(encoded).decode("ascii"),
                 })
 
@@ -206,7 +244,14 @@ def main():
     Thread(target=readActions, args=(sys.stdin, actions, closed, heartbeat), daemon=True).start()
     try:
         with redirect_stdout(sys.stderr):
-            streamCamera(send, actions, closed, heartbeat, "--webcam" in sys.argv)
+            webcam = "--webcam" in sys.argv
+            if "--auto" in sys.argv:
+                try:
+                    from depthai import Device
+                    webcam = not Device.getAllAvailableDevices()
+                except (ImportError, RuntimeError):
+                    webcam = True
+            streamCamera(send, actions, closed, heartbeat, webcam)
     except (RuntimeError, ValueError) as error:
         if not closed.is_set():
             send({"state": "failed", "message": str(error)})
