@@ -40,6 +40,41 @@ class TrackingTests(unittest.TestCase):
         keys.__len__ = lambda self: 2
         self.assertEqual(webcam.report(result, posture, 5, 5, 10)["points"], {})
 
+    def testShoulderOnlyDetectionDoesNotDrawAPerson(self):
+        from tracking import cameraPoints
+        row = Mock()
+        row.cpu.return_value.numpy.return_value = [[0, 0, 0]] * 5 + [[300, 230, .85], [268, 232, .88]]
+        keys = Mock(data=[row])
+        keys.__len__ = lambda self: 1
+        result = SimpleNamespace(keypoints=keys, orig_shape=(360, 640))
+        self.assertEqual(cameraPoints(result, None, False), {})
+
+    def testImageDepthDoesNotDependOnStereo(self):
+        from tracking import eyeDistance
+
+        points = {"leftEye": {"x": .55}, "rightEye": {"x": .45}, "nose": {"x": .5}}
+        for point in points.values():
+            point.update(y=.4, confidence=.95, valid=True, depthMm=590)
+        camera = [[600, 0, 320], [0, 600, 180]]
+        def read(paired=True):
+            return eyeDistance(points, (360, 640), camera, paired)
+
+        self.assertAlmostEqual(read()["imageMm"], 63 * 600 / 64)
+        self.assertAlmostEqual(read()["differenceMm"], 63 * 600 / 64 - 590)
+        points["leftEye"]["depthMm"] = 630
+        self.assertEqual(read()["stereoMm"], 610)
+        self.assertEqual(read()["imageMm"], read(False)["imageMm"])
+        self.assertIsNone(read(False)["differenceMm"])
+        points["rightEye"]["valid"] = False
+        self.assertIsNone(read()["stereoMm"])
+        self.assertIsNotNone(read()["imageMm"])
+        points["rightEye"]["valid"] = True
+        points["nose"]["x"] = .55
+        self.assertIsNone(read()["imageMm"])
+        self.assertEqual(read()["stereoMm"], 610)
+        del points["rightEye"]
+        self.assertIsNone(read())
+
     def testOptionalModel(self):
         with patch("tracking.loadMovement", side_effect=EOFError("Bad checkpoint")):
             oak = Tracking("test", False)

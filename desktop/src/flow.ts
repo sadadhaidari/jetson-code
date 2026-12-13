@@ -145,7 +145,7 @@ function showPosture(s: Snapshot, hasDepth: boolean) {
   const status = { starting: "Connecting", waiting: "Waiting", paused: "Paused", live: "Hold", failed: "Unavailable", off: "Off" }[s.state];
   const reference = s.capturing ? (s.progress ?? 0) + "%" : s.hasReference ? "Saved" : s.ready ? "Ready to Scan" : "—";
   const feedback = stage < 0 ? "—" : stage < 2 ? "Not Tracked" : s.capturing ? "Scanning" : stage === 2 ? reference : verdict;
-  detail("sense", stage < 0 ? status : people === 1 ? "1 Person" : people + " People");
+  detail("sense", stage < 0 ? status : people === 1 ? count ? "1 Person" : "Unconfirmed" : people + " People");
   detail("verify", stage < 0 ? "—" : count + " of 5 Points");
   detail("position", stage >= 2 ? reference : "—");
   const check = stage === 4 ? leadingCheck(s) : undefined;
@@ -153,7 +153,7 @@ function showPosture(s: Snapshot, hasDepth: boolean) {
   const delay = s.readings?.dwellSeconds ?? 5;
   const timing = held != null ? Math.floor(held * 10) / 10 + " / " + delay + " s" : "—";
   const missing = stage === 0 ? people ? "One Person Only" : "No Person"
-    : stage === 1 ? !s.anchors?.nose ? "Nose Missing" : !s.anchors.leftEye || !s.anchors.rightEye ? "Eyes Missing" : "Shoulders Missing"
+    : stage === 1 ? !count ? "No Landmarks" : !s.anchors?.nose ? "Nose Missing" : !s.anchors.leftEye || !s.anchors.rightEye ? "Eyes Missing" : "Shoulders Missing"
     : stage === 2 ? s.hasReference ? "Waiting for Readings" : s.capturing ? "Scanning" : "Set Reference"
     : stage === 3 ? "Missing Scores" : "Check in Progress";
   label(get("postureGate").querySelector("b")!, check?.name ?? "Posture Change");
@@ -178,7 +178,8 @@ function showPosture(s: Snapshot, hasDepth: boolean) {
     proposal: "An active check lasting five seconds triggers a posture reminder.",
   };
   for (const id in tips) get(id).dataset.tip = tips[id];
-  screen("Screen Held", stage < 0 ? status : stage < 2 ? missing : !hasDepth ? "Movement needs depth" : "Desk setup required");
+  const lock = !hasDepth ? "Depth needed at all five points" : "Desk setup required";
+  screen("Motors Off", stage < 0 ? status : stage < 2 ? missing : lock);
   if (stage >= 0) note("Posture", stage < 2 ? missing : check && s.readings?.cause ? check.name + " (" + feedback + ")" : feedback);
   tracePath(pose.outcome === "wait" ? 4 : pose.lastStep, pose.outcome);
   explain();

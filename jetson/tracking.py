@@ -1,5 +1,6 @@
 """Build the camera and movement readings used by EAMA's tracking view."""
 
+from math import hypot
 from time import monotonic
 
 from headGeometry import landmarkIndices
@@ -27,11 +28,50 @@ def cameraPoints(result, posture, depthReady):
             "xyzMm": xyz if valid else None,
             "valid": valid,
         }
+    # A pair of shoulders alone can be a chair or a lamp in a dark room.
+    if not any(name in points for name in ("nose", "leftEye", "rightEye")):
+        return {}
     return points
 
 
+def eyeDistance(points, shape, intrinsics, paired):
+    """Compare the same two eyes in RGB and aligned stereo, along the camera axis."""
+    left, right = points.get("leftEye"), points.get("rightEye")
+    if not left or not right:
+        return None
+
+    height, width = shape
+    dx = (left["x"] - right["x"]) * width
+    dy = (left["y"] - right["y"]) * height
+    eyePixels = hypot(dx, dy)
+    if dx <= 0 or eyePixels < 8:
+        return None
+
+    stereo = None
+    if paired and left["valid"] and right["valid"]:
+        stereo = (left["depthMm"] + right["depthMm"]) / 2
+
+    # A turned head foreshortens the eye span. Don't interpret that as moving away.
+    nose = points.get("nose")
+    centered = nose and abs(nose["x"] - (left["x"] + right["x"]) / 2) * width < dx * 0.30
+    reliable = centered and min(left["confidence"], right["confidence"], nose["confidence"]) >= 0.7
+    image = None
+    if reliable and intrinsics is not None:
+        fx, fy = float(intrinsics[0][0]), float(intrinsics[1][1])
+        if fx > 0 and fy > 0:
+            # 63 mm is a starting estimate. Never fit it to stereo measurements.
+            image = 63 / hypot(dx / fx, dy / fy)
+    return {
+        "eyePixels": eyePixels if reliable else None,
+        "imageMm": image,
+        "stereoMm": stereo,
+        "differenceMm": image - stereo if image is not None and stereo is not None else None,
+    }
+
+
 class Tracking:
-    def __init__(self, backend, webcam):
+    def __init__(self, backend, webcam, intrinsics=None):
+        self.intrinsics = intrinsics
         self.backend = backend
         self.webcam = webcam
         self.movement = None
@@ -89,6 +129,7 @@ class Tracking:
             "ageMs": ageMs,
             "paired": paired,
             "points": points,
+            "distance": eyeDistance(points, result.orig_shape, self.intrinsics, paired) if points else None,
             "window": count,
             "modelLoaded": self.movement is not None,
             "advice": score,

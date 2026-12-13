@@ -1,7 +1,7 @@
 """Measure a front view from a USB webcam in image coordinates."""
 
 from contextlib import contextmanager
-from math import atan2, degrees, hypot
+from math import atan2, degrees, hypot, radians, tan
 from pathlib import Path
 from time import monotonic
 
@@ -27,7 +27,14 @@ def openWebcam():
         camera.set(cv2.CAP_PROP_FPS, 30)
         # One buffer stalled this EMEET at 20 fps. Two allow capture during inference.
         camera.set(cv2.CAP_PROP_BUFFERSIZE, 2)
-        yield camera, None
+        # The C965 specification gives the diagonal field of view, not the horizontal one.
+        intrinsics = None
+        if "C965" in device.name.upper():
+            width = camera.get(cv2.CAP_PROP_FRAME_WIDTH)
+            height = camera.get(cv2.CAP_PROP_FRAME_HEIGHT)
+            focal = hypot(width, height) / (2 * tan(radians(96 / 2)))
+            intrinsics = ((focal, 0, width / 2), (0, focal, height / 2), (0, 0, 1))
+        yield camera, intrinsics
     finally:
         camera.release()
 

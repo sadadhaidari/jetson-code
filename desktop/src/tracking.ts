@@ -1,3 +1,4 @@
+import type { Distance } from "./monitor";
 import type { Snapshot } from "./hub";
 
 interface Point {
@@ -5,6 +6,7 @@ interface Point {
   depthMm: number | null;
 }
 export interface Tracking {
+  distance?: Distance | null;
   frame: number;
   backend: string;
   fps?: number;
@@ -40,8 +42,8 @@ function set(id: string, value: string) {
 function note(data: Tracking | null | undefined, hasDepth: boolean, state: string) {
   if (state === "paused") return "Tracking paused.";
   if (!data) return "Waiting for camera data.";
-  if (!hasDepth) return "No valid depth readings.";
-  if (!data.paired) return "Waiting for a fresh RGB and depth pair.";
+  if (!data.paired) return "Image only. No paired depth frame.";
+  if (!hasDepth) return "Movement checks need depth at both eyes, the nose and both shoulders.";
   if (!data.modelLoaded) return "Movement model unavailable.";
   if (!data.window) return "Keep your eyes, nose and shoulders in view with valid depth.";
   if (data.window === 60 && !data.advice) return "Waiting for 60 frames at the trained sample rate.";
@@ -50,7 +52,7 @@ function note(data: Tracking | null | undefined, hasDepth: boolean, state: strin
 
 export function showTracking(snapshot: Snapshot, hasDepth: boolean) {
   const data = snapshot.state === "live" ? snapshot.tracking : null;
-  set("engine", data ? "YOLO (" + data.backend + ")" : "Jetson");
+  set("engine", data ? data.backend : "Jetson");
   set("sampleId", data ? "Frame " + data.frame : "");
   set("fps", data?.fps?.toFixed(1) ?? "—");
   set("trackedFps", data?.trackedFps?.toFixed(1) ?? "—");

@@ -2,6 +2,7 @@ import { showFlow, type Decision } from "./flow";
 import { showTracking, type Tracking } from "./tracking";
 import { invoke } from "@tauri-apps/api/core";
 import { drawOverlay } from "./figure";
+import { updateMonitor, resetMonitor } from "./monitorView";
 import type { Anchors } from "./pose";
 import { resetGuide, setupGuide, updateGuide } from "./guide";
 import { cancelBreak, showReading, startTimeline, stopTimeline } from "./dashboard";
@@ -39,7 +40,7 @@ export interface Snapshot {
   };
 }
 
-const image = document.querySelector<HTMLImageElement>("#preview-image")!;
+let image: HTMLImageElement | undefined;
 const message = document.querySelector<HTMLElement>("#preview-message")!;
 const announcement = document.querySelector<HTMLElement>("#preview-announcement")!;
 const preview = document.querySelector<HTMLButtonElement>("#preview-toggle")!;
@@ -165,7 +166,8 @@ function renderMeasurements(snapshot: Snapshot) {
   else if (snapshot.capturing) advice = "Hold still.";
   else if (cause && snapshot.posture === "adjust") advice = corrections[cause];
   else if (snapshot.state === "live" && !measured && !setup)
-    advice = snapshot.hasReference ? "Reference saved. Face the camera." : "Keep both shoulders in view.";
+    advice = snapshot.hasReference ? "Reference saved. Face the camera." :
+      snapshot.anchors?.nose ? "Keep both shoulders in view." : "Face the camera.";
   label(document.getElementById("nextAction")!, advice);
   label(document.getElementById("reviewPosture")!, setup ? "Guided Setup" : "Posture Scores");
   document.getElementById("webcamReadings")!.hidden = !!snapshot.hasReference;
@@ -183,24 +185,23 @@ function renderMeasurements(snapshot: Snapshot) {
   scoreNote.title = "Over the limit for five seconds triggers a reminder. At 0.60× the check resets.";
 }
 
-function render(snapshot: Snapshot) {
-  const fresh = snapshot.frameId !== lastFrame;
+function render(snapshot: Snapshot, decoded?: HTMLImageElement) {
+  const wasLive = current.state === "live";
   current = snapshot;
   const { state } = snapshot;
   const active = state === "live" || state === "paused";
   const paused = snapshot.posture === "paused" || state === "paused";
   const inactive = state === "off" || state === "failed";
   const calibrating = snapshot.capturing || snapshot.posture === "calibrating";
-  if (active && snapshot.jpeg && snapshot.frameId !== lastFrame) {
-    image.src = `data:image/jpeg;base64,${snapshot.jpeg}`;
+  if (decoded) {
+    image = decoded;
     lastFrame = snapshot.frameId ?? 0;
-  } else if (!active) {
-    image.removeAttribute("src");
+  } else if (!active) image = undefined;
+  if (decoded || !active || (wasLive && paused)) {
+    drawOverlay(state === "live" ? snapshot.anchors : null, image);
+    updateMonitor(snapshot);
   }
-  image.hidden = !image.hasAttribute("src");
-  const anchors = state === "live" ? snapshot.anchors : null;
-  if (fresh || !anchors) drawOverlay(anchors);
-  feed.hidden = image.hidden;
+  feed.hidden = !image;
   message.hidden = !feed.hidden;
   const previewLabels = {
     off: "Camera preview is off",
@@ -217,7 +218,7 @@ function render(snapshot: Snapshot) {
   const hasDepth = active && !paused && !!snapshot.tracking?.paired && points.length === 5 &&
     points.every(p => p.depthMm != null && p.depthMm > 0);
   sourceLabel.hidden = !active;
-  label(sourceLabel, paused ? "Paused" : hasDepth ? "Depth Available" : "2D");
+  label(sourceLabel, paused ? "Paused" : hasDepth ? "Depth Available" : snapshot.tracking?.distance?.stereoMm ? "Eye Depth" : "2D");
   const verdict = snapshot.hasReference && snapshot.posture === "unavailable"
     ? "Tracking Lost" : postureLabels[snapshot.posture ?? ""] ?? "";
   const status = { off: "Stopped", starting: "Starting", waiting: "Waiting for Camera", failed: "Unavailable" };
@@ -257,7 +258,18 @@ async function poll() {
   try {
     const snapshot = await invoke<Snapshot>("preview_status", { lastFrame });
     if (!visible || session !== generation) return;
-    render(snapshot);
+    let decoded;
+    if (snapshot.jpeg && snapshot.frameId !== lastFrame) {
+      decoded = new Image();
+      decoded.src = "data:image/jpeg;base64," + snapshot.jpeg;
+      try {
+        await decoded.decode();
+      } catch {
+        return;
+      }
+      if (!visible || session !== generation) return;
+    }
+    render(snapshot, decoded);
     if (snapshot.state === "failed" || snapshot.state === "off") window.clearInterval(timer);
   } catch (problem) {
     if (visible && session === generation) {
@@ -273,6 +285,7 @@ async function poll() {
 async function changePreview(start: boolean) {
   const session = ++generation;
   lastFrame = 0;
+  resetMonitor();
   resetGuide();
   busy = true;
   error.hidden = true;

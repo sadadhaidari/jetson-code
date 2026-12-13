@@ -41,8 +41,7 @@
         <div class="cameraColumn">
           <section class="previewFrame" aria-label="Posture preview">
             <div id="feed" hidden>
-              <img id="preview-image" alt="Live camera preview" hidden />
-              <canvas id="joints" aria-hidden="true" hidden></canvas>
+              <canvas id="preview-image" role="img" aria-label="Live camera preview" hidden></canvas>
             </div>
             <p id="nextAction"></p>
             <p id="preview-message">Opening camera…</p>
@@ -59,6 +58,44 @@
             <button class="link" id="reviewPosture">Scores</button>
           </div>
           <section id="result" hidden>
+            <div class="row monitorHeading">
+              <h2>Monitor Simulation</h2>
+              <button class="link" id="centerMonitor">Recenter</button>
+            </div>
+            <svg id="monitorView" viewBox="0 0 520 142" role="img" aria-label="Front and side views of the monitor following your eye position">
+              <g class="guides">
+                <path d="M4 124H250 M270 124H516 M260 10V134"/>
+                <path stroke-dasharray="3 4" d="M126 4V124 M4 61H250 M280 61H506"/>
+              </g>
+              <g class="hardware">
+                <path id="frontArm" d="M126 119V61"/>
+                <path d="M103 122H149 M103 119H149"/>
+                <g id="monitorFront">
+                  <rect x="68" y="27" width="116" height="68" rx="3"/>
+                  <rect class="glass" x="72" y="31" width="108" height="59" rx="1"/>
+                  <path d="M119 27V22H133V27"/>
+                  <circle cx="126" cy="24.5" r="1" fill="currentColor"/>
+                  <path class="strip" d="M90 92.5H162"/>
+                </g>
+              </g>
+              <g transform="translate(270 0)" class="hardware">
+                <path d="M189 122H221 M190 119H220 M205 119V112"/>
+                <path id="sideArm" d="M205 112L170 36L96 61"/>
+                <circle cx="205" cy="112" r="3"/>
+                <g id="monitorSide">
+                  <rect x="89" y="27" width="7" height="68" rx="1"/>
+                  <path d="M89 27V22H97V27 M87 23V26"/>
+                  <circle cx="96" cy="61" r="3"/>
+                  <path class="strip" d="M89 90V94"/>
+                </g>
+              </g>
+              <g class="viewNames"><text x="126" y="139">Front</text><text x="394" y="139">Side</text></g>
+            </svg>
+            <div id="distance" aria-label="Camera to eye distance">
+              <div><span id="imageBasis">Image Estimate</span><b id="imageDepth">—</b></div>
+              <div><span>OAK-D</span><b id="stereoDepth">—</b></div>
+              <div title="Image estimate minus OAK-D distance"><span>Difference</span><b id="depthGap">—</b></div>
+            </div>
             <div id="response"><i data-lucide="monitor"></i><strong id="motionLabel"></strong><span id="motionDetail"></span></div>
             <div class="explain" hidden><b id="explainTitle">Why</b><span id="why"></span><button class="link" id="follow" hidden>Follow Live</button></div>
           </section>
@@ -142,6 +179,13 @@
           <div class="row"><span>RGB and Depth Gap</span><b id="pairGap">—</b></div>
           <div class="row"><span>Movement Window</span><b id="windowCount">—</b></div>
           <div class="row"><span>Movement Estimate</span><b id="movement">—</b></div>
+          <form id="distanceSetup">
+            <label for="knownDistance">Camera to Eyes (cm)</label>
+            <input id="knownDistance" type="number" min="10" max="500" step="0.1" required />
+            <button id="setScale">Set Scale</button>
+            <button type="button" id="resetScale" hidden>Reset</button>
+          </form>
+          <p id="scaleNote" role="status">The estimate assumes 63 mm between eyes. Enter a measured distance to adjust it.</p>
           <p id="trackingNote" role="status"></p>
         </section>
         <section id="calibration" class="panel" hidden>

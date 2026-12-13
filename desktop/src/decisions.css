@@ -8,8 +8,8 @@
 #inspector { min-width:0; container-type:inline-size; }
 #detailChoice { display:none; width:100%; }
 #result { border-top:1px solid var(--line); }
-#response { display:flex; align-items:center; gap:.5rem; flex-wrap:wrap; padding:.8rem 0; }
-#response span { color:var(--sub); margin-left:auto; }
+#response { display:flex; align-items:center; gap:.5rem; flex-wrap:wrap; padding:.55rem 0; }
+#response span { color:var(--sub); margin-left:auto; font-size:.82rem; }
 #response svg { color:var(--sub); }
 #response strong { font-size:.89rem; }
 #flowTip { max-height:calc(100vh - 1rem); }

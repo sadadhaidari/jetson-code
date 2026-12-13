@@ -163,6 +163,7 @@ function go(view: string, kind = "all", rows?: Interval[]) {
   setExpanded(false);
   document.querySelector<HTMLElement>(".transport")!.hidden = !preview;
   byId("devices").hidden = !preview;
+  byId(view === "tracking" ? "distanceSetup" : "response").before(byId("distance"));
   for (const id of ["history", "calibration", "settings", "tracking"])
     byId(id).hidden = id !== view;
   byId("currentState").hidden = !compact;

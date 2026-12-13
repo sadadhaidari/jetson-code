@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 const dots = [];
 const ctx = {
+  drawImage() { dots.length = 0; },
   beginPath() {}, moveTo() {}, lineTo() {}, stroke() {}, fill() {},
   arc(x, y) { dots.push([x, y]); },
 };
+const image = {naturalWidth: 350, naturalHeight: 450};
 const overlay = {getContext: () => ctx};
 globalThis.document = {querySelector: () => overlay};
 const { drawOverlay } = await import("../src/figure.ts");
@@ -21,7 +23,7 @@ const frame = {
 };
 
 test("draw each landmark at its camera coordinates", () => {
-  drawOverlay(frame);
+  drawOverlay(frame, image);
   assert.equal(overlay.hidden, false);
   assert.equal(overlay.height, Math.round(overlay.width / frame.aspect));
   const marks = [frame.rightEye, frame.nose, frame.leftEye, frame.rightShoulder, frame.leftShoulder];
@@ -30,8 +32,10 @@ test("draw each landmark at its camera coordinates", () => {
 
 test("hide landmarks when the camera loses the person", () => {
   for (const people of [0, 2]) {
-    drawOverlay({...frame, people});
-    assert.equal(overlay.hidden, true);
+    drawOverlay(frame, image);
+    drawOverlay({...frame, people}, image);
+    assert.equal(overlay.hidden, false);
+    assert.deepEqual(dots, []);
   }
   drawOverlay(null);
   assert.equal(overlay.hidden, true);

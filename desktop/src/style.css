@@ -111,7 +111,7 @@ button.play svg:not(.lucide-play),button:not(.play) .lucide-play,
 #tracking-state { color:var(--sub); font-size:.86rem; }
 .previewFrame { position:relative; display:grid; place-items:center; overflow:hidden; background:var(--sheet); aspect-ratio:16/9; width:100%; border-radius:.55rem; }
 #feed { position:absolute; inset:0; display:grid; place-items:center; transform:scaleX(-1); background:#14181c; }
-#preview-image,#joints { position:absolute; width:100%; height:100%; object-fit:contain; }
+#preview-image { position:absolute; width:100%; height:100%; object-fit:contain; }
 
 #expand,.sourceLabel { position:absolute; top:.75rem; background:var(--sheet); color:var(--sub); }
 #expand { right:.75rem; padding:.35rem; min-height:0; border:0; }
@@ -303,3 +303,25 @@ footer .link { margin-left:auto; }
 #devices span { display:flex; gap:.32rem; }
 #devices strong { font-weight:500; }
 #devices [data-state=connected] { color:var(--green); }
+
+
+.monitorHeading { margin-top:.35rem; }
+.monitorHeading h2 { font-size:.91rem; }
+#monitorView { display:block; width:100%; height:auto; max-height:clamp(7rem,18vh,9rem); }
+#monitorView.held .hardware { opacity:.45; }
+.guides { fill:none; stroke:var(--line); }
+.hardware { stroke:var(--ink); stroke-width:1.6; stroke-linejoin:round; stroke-linecap:round; fill:var(--panel); }
+.hardware path { fill:none; }
+.hardware .glass { fill:var(--sheet); stroke:var(--line); }
+.hardware .strip { stroke:var(--lamp); stroke-width:3; }
+#sideArm,#frontArm { stroke:var(--sub); stroke-width:4; }
+.viewNames { text-anchor:middle; fill:var(--sub); font-size:12px; }
+#distance { font-variant-numeric:tabular-nums; display:grid; grid-template-columns:repeat(3,1fr); gap:.5rem; margin-top:.65rem; }
+#distance div { display:flex; flex-direction:column; justify-content:space-between; gap:.12rem; }
+#distance span,#scaleNote { color:var(--sub); font-size:.81rem; }
+#distanceSetup { display:flex; align-items:center; flex-wrap:wrap; gap:.55rem; }
+#knownDistance { width:5.5rem; cursor:text; }
+@media(max-width:32rem) {
+  .viewNames { font-size:17px; }
+  #distance span { font-size:.75rem; }
+}

@@ -8,16 +8,25 @@ import numpy as np
 from ultralytics import YOLO
 
 
-def loadPose():
-    engine = Path("yolo11n-pose.engine")
-    if engine.is_file():
+def loadPose(webcam=False):
+    files = ["yolo11n-pose.engine"]
+    if webcam:
+        files = ["yolo11s-pose.engine", "yolo11s-pose.pt"] + files
+    for file in files:
+        if not Path(file).is_file():
+            continue
         try:
-            model = YOLO(str(engine), task="pose")
-            findPose(model, np.zeros((480, 640, 3), dtype=np.uint8))
-            return model, "TensorRT"
+            model = YOLO(file, task="pose")
+            if file.startswith("yolo11s"):
+                model.overrides["imgsz"] = (384, 640)
+            if file.endswith(".pt"):
+                model.overrides["half"] = True
+            findPose(model, np.zeros((360, 640, 3), dtype=np.uint8))
+            backend = "TensorRT" if file.endswith(".engine") else "PyTorch"
+            return model, Path(file).stem + " " + backend
         except (ImportError, RuntimeError, ValueError, TypeError, AssertionError) as error:
             import sys
-            print(f"TensorRT unavailable: {error}", file=sys.stderr)
+            print(f"{file} unavailable: {error}", file=sys.stderr)
     return YOLO("yolo11n-pose.pt"), "PyTorch"
 
 

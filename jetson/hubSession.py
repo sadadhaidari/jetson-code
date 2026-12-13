@@ -165,8 +165,8 @@ def streamCamera(send, actions, closed, heartbeat, webcam=False):
     with camera as (cameraQueue, intrinsics):
         session = TrackingSession(WebcamPosture())
         depthSession = None if webcam else TrackingSession(DepthPosture(intrinsics))
-        model, backend = loadPose()
-        tracking = Tracking(backend, webcam)
+        model, backend = loadPose(webcam)
+        tracking = Tracking(backend, webcam, intrinsics)
         lastHeartbeat = monotonic()
         packets = webcamFrames(cameraQueue) if webcam else oakPackets(cameraQueue)
         for frame, packet in enumerate(packets):

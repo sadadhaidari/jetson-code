@@ -18,7 +18,9 @@ Level the camera, sit with your back supported, and press **R**. Hold still for 
 
 Use `--oak` for the color preview or `--video clip.mp4` to play a saved clip. The live depth test is pending.
 
-EAMA Desktop uses `hubSession.py`. It loads `yolo11n-pose.engine` when available and falls back to PyTorch. See [TensorRT setup](https://docs.ultralytics.com/integrations/tensorrt/).
+EAMA Desktop uses `hubSession.py`. The webcam tries `yolo11s-pose.engine` then `yolo11s-pose.pt` at 384 × 640. Both cameras support `yolo11n-pose.engine` and the PyTorch fallback. See [TensorRT setup](https://docs.ultralytics.com/integrations/tensorrt/).
+
+The image estimate uses the eye spacing in pixels and the camera focal length. The C965 uses its [96° diagonal field of view](https://emeet.com/en-ca/products/webcam-c960-2k). The OAK-D uses its color camera calibration. The stereo reading averages the depth at both eyes from the paired frame. Only measured depth enters the movement checks.
 
 For the optional OAK-D movement score, put Calum's `movement_transformer.pth` and `displacement_normalization.npz` in `jetson/model/`. The score is experimental. It cannot move the arm.
 
