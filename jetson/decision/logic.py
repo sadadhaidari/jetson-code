@@ -31,11 +31,11 @@ class DecisionLogic:
         self.sessionId = str(uuid4())
         self.sequence = 0
         self.previous = None
-        # Start the cooldown only after the screen reaches its target.
+        # The five-second wait starts when the screen finishes moving.
         self.lastMoveEndedAt = None
         self.reminders = {}
         self.postureFlags = {}
-        # A control reference requires every scan frame to pass.
+        # When checking a move, require every frame in the scan to pass.
         self.headPosture = PostureAssessment(maxOutlierFraction=0)
         self.checkHeadPosture = False
         self.resetCandidate()
@@ -44,6 +44,7 @@ class DecisionLogic:
         """Read one frame and explain why the monitor should hold, wait or move."""
         frame = self.readFrame(packet, now, source_session_id, confirmed_person_id)
         self.sequence += 1
+        # Hold if the frame is old, tracking is lost or the user is unconfirmed.
         reason = self.reasonToSkipFrame(frame, now)
         if reason:
             empty = {"blockers": [], "steps": []}
@@ -93,6 +94,7 @@ class DecisionLogic:
             return "hold", "within_band_or_axis_not_permitted"
         self.resumeTimer(now, graceSeconds)
 
+        # At a travel limit, another direction may still help.
         available = self.axesWithRoomToMove(allowed, position["bounded_xyz_mm"])
         if not available:
             return "hold", "travel_limit_reached"
@@ -102,7 +104,7 @@ class DecisionLogic:
         if waiting:
             return waiting
 
-        # Once a move starts, keep its target fixed.
+        # Change one axis and keep the other two at their current positions.
         if self.candidate is None:
             index = "xyz".index(axis)
             self.candidate = list(self.device["screen_xyz_mm"])
@@ -131,7 +133,7 @@ class DecisionLogic:
                 return self.direction[0]
             self.resetCandidate()
 
-        # A noisy depth estimate should not restart a valid webcam height check.
+        # Keep timing the same direction while the webcam still supports it.
         if graceSeconds and self.direction:
             axis, wasPositive = self.direction
             error = calculation["error_xyz_mm"]["xyz".index(axis)]
@@ -140,6 +142,7 @@ class DecisionLogic:
                 return axis
 
         scores = calculation["axis_scores"]
+        # Choose the largest error relative to its own limit.
         best = available[0]
         for axis in available:
             if scores[axis] > scores[best]:
@@ -153,6 +156,7 @@ class DecisionLogic:
         if pause > graceSeconds:
             self.resetCandidate()
         else:
+            # Time spent paused does not count toward the three seconds.
             self.timerStartedAt += pause
             self.timerPausedAt = None
 
@@ -222,7 +226,7 @@ class DecisionLogic:
     def readFrame(
         self, packet, now, source_session_id=None, confirmed_person_id=None
     ):
-        # A fault stops the arm even when the camera packet is invalid.
+        # Check for a fault even if the camera sent a bad frame.
         if self.device.get("fault"):
             self.mode = "fault"
             self.resetCandidate()
@@ -328,6 +332,7 @@ class DecisionLogic:
         if self.previous:
             lastSource, lastKind, lastNumber, lastTime = self.previous
             sameCamera = source == lastSource and kind == lastKind
+            # Counting the same frame twice could make a brief lean look steady.
             if sameCamera and (number <= lastNumber or timestamp <= lastTime):
                 return "duplicate_or_out_of_order"
             if not sameCamera or timestamp - lastTime > maxAge:
@@ -338,6 +343,7 @@ class DecisionLogic:
 
         if not frame["tracking"]:
             return "person_not_tracked"
+        # Never use one person's saved pose for someone else.
         expectedPerson = self.calibration.get("person_id")
         if not frame["identity_confirmed"] or not expectedPerson or frame["person_id"] != expectedPerson:
             return "person_identity_uncertain"
@@ -356,6 +362,7 @@ class DecisionLogic:
         error = position["error_xyz_mm"]["xyz".index(axis)]
         sameDirection = (error > 0) == wasPositive
         score = position["axis_scores"][axis]
+        # Pause only for a small dip in the same direction, with a score from 0.75 to 1.
         if not sameDirection or not 0.75 <= score <= 1:
             return False
 
@@ -378,10 +385,11 @@ class DecisionLogic:
 
         elapsed = now - self.timerStartedAt
         position["qualification_elapsed_s"] = elapsed
+        # Wait for three seconds in one direction so a quick shift causes no move.
         if elapsed < secondsBeforeMove:
             return "qualifying", "three_second_qualification"
 
-        # A large error can skip the wait after the last move.
+        # Only a score above 2 can skip the five-second wait between moves.
         if self.cooldownRemaining(now) > 0 and position["axis_scores"][axis] <= 2:
             return "cooldown", "five_second_cooldown"
         return None

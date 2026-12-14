@@ -5,7 +5,7 @@ import math
 maxPairGapMs = 5
 assumedEyeSpacingMm = 63
 
-# Calum's input order. YOLO uses different indices for the same five points.
+# Read the YOLO rows for the nose, both eyes and both shoulders.
 landmarkIndices = {
     "nose": 0,
     "left_eye": 1,
@@ -21,12 +21,12 @@ def cameraLabel(name):
 
 
 modelPoints = tuple(cameraLabel(name) for name in landmarkIndices)
-# The same five points in the 33-row array used by the threading branch.
+# Calum's code expects those five points in these rows of a 33-row array.
 teamIndices = [0, 2, 5, 11, 12]
 
 
 def imageLandmarks(keypoints, frameShape):
-    """Yield the visible points in image pixels before the preview is mirrored."""
+    """Keep points inside the image with at least 50% confidence."""
     height, width = frameShape
     for name, index in landmarkIndices.items():
         x, y, confidence = map(float, keypoints[index])
@@ -48,7 +48,7 @@ def isVector(value, length=3):
 
 
 def validDepth(quality):
-    """Require over half the patch and at most 30 mm of depth spread."""
+    """Require depth for over half the pixels and a median difference of 30 mm or less."""
     if not isinstance(quality, dict):
         return False
     fraction = quality.get("valid_fraction")
@@ -60,10 +60,8 @@ def validDepth(quality):
     return enoughPixels and consistentDepth
 
 
-# x and y are fractions of the image. xyzMm is [right, down, forward] from the camera.
-# valid means the point has usable measured depth. A webcam point can still have x and y.
 def cameraPoints(result, posture, depthReady):
-    """Build one frame for movement, decisions and the desktop. Missing depth stays None."""
+    """Keep the image position even if the camera cannot measure depth."""
     if result.keypoints is None or len(result.keypoints) != 1:
         return {}
     height, width = result.orig_shape
@@ -73,6 +71,7 @@ def cameraPoints(result, posture, depthReady):
         xyz = posture.points.get(name) if depthReady else None
         quality = posture.quality.get(name) if xyz is not None else None
         valid = validDepth(quality)
+        # The preview uses x and y. Only a valid depth adds a 3D position.
         points[cameraLabel(name)] = {
             "x": x / width,
             "y": y / height,
@@ -88,7 +87,7 @@ def cameraPoints(result, posture, depthReady):
 
 
 def cameraXyz(x, y, depth, intrinsics):
-    """Convert a pixel and its depth to camera coordinates in millimeters."""
+    """Measure right, down and forward from the camera in millimeters."""
     fx, fy, cx, cy = intrinsics
     return [(x - cx) * depth / fx, (y - cy) * depth / fy, depth]
 

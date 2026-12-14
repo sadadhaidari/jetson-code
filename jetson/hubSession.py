@@ -58,7 +58,7 @@ def cameraAnchors(result, points):
     anchors = {"people": people, "aspect": width / height}
     for name, point in points.items():
         anchors[name] = [point["x"], point["y"]]
-    # Optional ear markers belong to the preview, outside the five control points.
+    # Show the ears in the preview, but leave them out of movement decisions.
     if people != 1 or not points:
         return anchors
     rows = result.keypoints.data[0].cpu().numpy()
@@ -156,6 +156,7 @@ class TrackingSession:
             return
         if assessment.capture is not None:
             return
+        # If the new scan failed, keep the last pose that passed.
         if assessment.reference is None:
             assessment.reference = saved
             self.notice = "The new reference was unstable. EAMA kept your previous reference."
@@ -165,7 +166,7 @@ class TrackingSession:
 def cameraStatus(session, depthSession=None):
     status = session.status()
     status["depthScored"] = False
-    # An unsuccessful rescan can leave an older depth reference in memory.
+    # Use depth scores only if the image and depth came from the same scan.
     if not depthSession or not status["readings"]:
         return status
     if session.referenceScan is None or session.referenceScan != depthSession.referenceScan:
@@ -173,7 +174,7 @@ def cameraStatus(session, depthSession=None):
 
     depth = depthSession.status()
     if depth["readings"]:
-        # Keep image measurements and millimeters separate.
+        # Replace the full set so a percentage never appears as millimeters.
         status["posture"] = depth["posture"]
         status["readings"] = depth["readings"]
         status["depthScored"] = True
@@ -284,6 +285,7 @@ def streamCamera(send, actions, closed, heartbeat, webcam=False):
             if heartbeat.is_set():
                 heartbeat.clear()
                 lastHeartbeat = monotonic()
+            # Release the camera if the desktop closes or stops responding.
             if closed.is_set() or monotonic() - lastHeartbeat > 8:
                 return
 

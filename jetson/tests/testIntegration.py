@@ -50,6 +50,7 @@ class IntegrationTests(unittest.TestCase):
         np.testing.assert_array_equal(points[:, 2], [620, 650, 650, 650, 650])
         self.assertEqual(report["advice"], {"probability": .75, "frame": 60, "time": 2})
 
+        # A 6 ms gap exceeds the 5 ms limit, so the model must start over.
         late = self.frame(61, gapMs=6)
         self.assertEqual(late["window"], 0)
         self.assertIsNone(late["advice"])

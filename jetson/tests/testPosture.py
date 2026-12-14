@@ -89,6 +89,7 @@ class PostureTests(unittest.TestCase):
             self.engine.startReference({"supported": True})
         self.step()
         self.engine.startReference({"supported": True, "camera_upright": True})
+        # Replaying one frame cannot complete a scan, even if the clock advances.
         repeated = view(self.frame)
         for now in [1, 2, 3, 4]:
             result = self.engine.assessFrame(repeated, now, mode="model_estimate")

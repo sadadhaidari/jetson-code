@@ -11,11 +11,12 @@ lightColors = {
 
 
 def lightbar(state, reason, events, posture=None):
-    """Keep the bar warm white unless a move or a sustained posture reminder is due."""
+    """Keep the bar warm white when tracking is lost or no action is due."""
     lostFrame = reason in (
         "person_not_tracked", "stale_input", "stale_capture", "duplicate_or_out_of_order"
     )
     postureWarning = any(event != "alignment_reminder" for event in events)
+    # A posture warning takes priority over the blue movement light.
     if lostFrame:
         signal = "neutral"
     elif posture == "adjust" or postureWarning:
@@ -41,6 +42,7 @@ def activeReminders(calculation, calibration):
         if state == "outside_reference":
             active.append(name + "_reminder")
 
+    # Skip the general lean warning if a specific check already covers it.
     posture = calculation.get("posture")
     if posture == "forward_offset" and "head_forward_mm" not in flags:
         active.append("posture_reminder")
@@ -61,12 +63,14 @@ def updateReminders(calculation, timestamp, calibration, history):
         return []
 
     active = activeReminders(calculation, calibration)
+    # Once the user corrects a problem, the next occurrence starts a fresh timer.
     for event in list(history):
         if event not in active:
             del history[event]
 
     events = []
     for event in active:
+        # Start timing on the first frame. Send one reminder when the delay ends.
         started, alreadySent = history.setdefault(event, (timestamp, False))
         if alreadySent or timestamp - started < delay:
             continue

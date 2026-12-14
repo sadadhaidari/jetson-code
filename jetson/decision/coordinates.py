@@ -6,12 +6,12 @@ from landmarks import cameraXyz, crossProduct, dot, isFiniteNumber, isVector
 
 
 def projectPixelToCamera(point, intrinsics, rotation, imageSize):
-    """Turn a pixel and its measured depth into camera xyz in mm."""
+    """Use the pixel and its depth to locate the point in millimeters."""
     if not isinstance(intrinsics, dict) or not isVector(
         intrinsics.get("image_size"), 2
     ):
         raise ValueError("Camera calibration needs the original image size")
-    # The calibration assumes corrected pixels.
+    # Lens distortion can shift a point away from its true position.
     if intrinsics.get("undistorted") is not True:
         raise ValueError("Confirm undistorted pixel geometry before projection")
     width, height = intrinsics["image_size"]
@@ -27,7 +27,7 @@ def projectPixelToCamera(point, intrinsics, rotation, imageSize):
         raise ValueError("Valid pixel coordinates and positive optical depth required")
     if not (0 <= pixelX < imageSize[0] and 0 <= pixelY < imageSize[1]):
         raise ValueError("Landmark is outside the image")
-    # Undo the display rotation before projecting the pixel.
+    # Rotate the pixel back to match the original camera image.
     if rotation == 90:
         pixelX, pixelY = pixelY, height - 1 - pixelX
     elif rotation == 180:
@@ -60,7 +60,7 @@ def isRotationMatrix(rotation):
     for left, right in ((a, b), (b, c), (a, c)):
         if abs(dot(left, right)) > 1e-6:
             return False
-    # A determinant of +1 rules out a mirror image.
+    # A rotation gives +1. Reject a mirror flip, which gives -1.
     determinant = dot(a, crossProduct(b, c))
     return isclose(determinant, 1, rel_tol=0, abs_tol=1e-6)
 
@@ -116,6 +116,7 @@ def deskPosition(point, observation, calibration):
         if observation["units"] != "mm" or not isVector(xyz):
             raise ValueError("Metric XYZ requires finite mm coordinates")
 
+    # Skip the conversion if the point is already in desk coordinates.
     if frame == "desk":
         return list(xyz)
     if frame not in ("pixels", "camera"):

@@ -15,6 +15,7 @@ def getFreshnessError(observation, now, maxAgeSeconds):
         return "source_clock_mapping_missing"
     if not 0 <= now - observation["time_s"] <= maxAgeSeconds:
         return "stale_input"
+    # Check when the camera took the picture too. A new message can hold an old frame.
     if simulated:
         return None
 
@@ -89,7 +90,7 @@ def buildOutputPacket(
     error = calculation.get("error_xyz_mm")
     residual = None
     if target is not None:
-        # This gap assumes the screen reaches its target.
+        # Show how far the screen would still be from the ideal position.
         residual = subtract(screen, target)
     validation = "rejected" if calculation.get("blockers") else "accepted"
     return {
@@ -116,7 +117,7 @@ def buildOutputPacket(
             "command": "move_to" if target is not None else None,
             "axis": axis,
             "target_xyz_mm": target,
-            # The simulator never sends a motor command.
+            # The preview can show a move without sending it to the motors.
             "dispatch_allowed": False,
             "blockers": list(blockers) + ["controller_transport_not_connected"],
         },
@@ -157,6 +158,7 @@ def makeReceipt(packet, subsystem):
 
 
 def receiptMatches(packet, receipt, subsystem):
+    """Check that the reply matches the message, session, frame and output."""
     if not isinstance(receipt, dict):
         return False
     expected = makeReceipt(packet, subsystem)

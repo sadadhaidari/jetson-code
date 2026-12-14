@@ -23,7 +23,8 @@ def shoulderDirections(points, forwardSign):
         return None
     across = subtract(points["right_shoulder"], points["left_shoulder"])
     length = hypot(across[0], across[2])
-    if length < 1e-9:  # numerical zero, not a camera-accuracy threshold.
+    # If the shoulders overlap from above, we cannot tell which way the user faces.
+    if length < 1e-9:
         return None
     right = [across[0] / length, 0, across[2] / length]
     forward = [-forwardSign * right[2], 0, forwardSign * right[0]]
@@ -82,7 +83,7 @@ def measurePosture(points, forwardSign):
 
 
 def measureHeadAngles(points, head, across, forward, values):
-    # Both axes follow the shoulders so a chair turn does not look like a head turn.
+    # Measure turns from the shoulders so turning the chair alone has no effect.
     eyes = subtract(points["right_eye"], points["left_eye"])
     eyeWidth = dot(eyes, across)
     eyeDepth = dot(eyes, forward)
@@ -98,14 +99,14 @@ def measureHeadAngles(points, head, across, forward, values):
 
 
 def compareReference(values, reference):
-    """Subtract the saved readings and wrap angle changes at 180 degrees."""
+    """Find how far each reading changed from the saved pose."""
     changes = {}
     for name, value in values.items():
         baseline = reference.get(name)
         change = None
         if isFiniteNumber(value) and isFiniteNumber(baseline):
             change = value - baseline
-        # 179 to -179 degrees is a 2-degree change, not a 358-degree jump.
+        # From 179 to -179 degrees, the head moved just 2 degrees.
         if change is not None and name.endswith("_deg"):
             change = (change + 180) % 360 - 180
         changes[name] = change
@@ -127,6 +128,7 @@ def updatePostureFlags(changes, limits, previous):
 
 
 def leanDirection(changes, calibration):
+    """Check sideways lean first because it blocks every move."""
     side = changes.get("head_side_mm")
     forward = changes.get("head_forward_mm")
     if side is None or forward is None:

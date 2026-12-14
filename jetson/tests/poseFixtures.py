@@ -47,7 +47,7 @@ def landmarks(seconds):
         "nose": [x - noseFront * sin(turn), y + 42 * sin(noseAngle),
                  z - noseFront * cos(turn)],
     }
-    # Every other cycle, the chair moves closer and lower without changing the head tilt.
+    # Move every point together to test a chair shift without a head tilt.
     chairTime = seconds % 44
     moveIn = (chairTime - 21) / 2
     moveBack = (44 - chairTime) / 2

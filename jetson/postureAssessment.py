@@ -16,7 +16,7 @@ from landmarks import (
     measureHeadFeatures,
 )
 
-# Ratios use the shoulder width saved during calibration.
+# A forward limit of 0.10 means 10% of the saved shoulder width.
 postureBands = {
     "head_forward_ratio": 0.10,
     "head_side_ratio": 0.08,
@@ -30,6 +30,7 @@ postureBands = {
 
 
 class PostureAssessment:
+    # With only the head and shoulders in view, we cannot measure torso lean.
     postureChecks = tuple(name for name in postureBands if not name.startswith("torso_"))
     landmarks = tuple(landmarkIndices)
     measure = staticmethod(measureHeadFeatures)
@@ -124,6 +125,7 @@ class PostureAssessment:
         restarted = self.lastFrame is not None and frame < self.lastFrame
         if stream != self.stream or restarted:
             self.beginStream(stream, mode)
+        # A repeated frame adds no time to a scan or warning.
         if frame == self.lastFrame:
             return self.snapshot(now)
 
@@ -229,6 +231,7 @@ class PostureAssessment:
         self.capture.append({"time": now, "points": points, "width": width, "sign": sign})
         elapsed = now - self.capture[0]["time"]
         progress = min(1, elapsed / self.referenceSeconds)
+        # The default scan needs both eight seconds and at least 30 frames.
         if progress < 1 or len(self.capture) < self.minFrames:
             self.result = self.buildResult(
                 "calibrating", "collecting_reference", self.buildMeasurements(values), progress
@@ -255,7 +258,7 @@ class PostureAssessment:
         return True
 
     def stableReadings(self, frames, up, width, sign):
-        """Keep a steady scan even if a few landmarks jump."""
+        """Check each reading against its middle value over the scan."""
         readings = []
         for frame in frames:
             readings.append(self.measure(frame["points"], up, width, sign))
@@ -265,8 +268,10 @@ class PostureAssessment:
             limit = postureBands[name]
             center = median(row[name] for row in readings)
             changes = [abs(row[name] - center) for row in readings]
+            # Reject the scan if the typical change exceeds a quarter of the limit.
             if median(changes) > limit / 4:
                 return None
+            # By default, at most 2% of frames can exceed the full limit.
             outliers = sum(change > limit for change in changes)
             if outliers > len(changes) * self.maxOutlierFraction:
                 return None
@@ -301,13 +306,13 @@ class PostureAssessment:
         limit = reading["enter"]
         reading["score"] = change / limit
 
-        # The reminder needs continuous time over the full limit.
+        # A reading at or below the limit clears the alert timer.
         if change > limit + 1e-12:
             self.alertStarts.setdefault(name, now)
         else:
             self.alertStarts.pop(name, None)
 
-        # Use a lower reset limit so the grade stays steady near the boundary.
+        # Clear the grade when the change falls to 60% of the limit or less.
         if name in self.timers:
             limit = reading["exit"]
         if change <= limit + 1e-12:
@@ -317,4 +322,5 @@ class PostureAssessment:
 
         started = self.timers.setdefault(name, now)
         elapsed = now - started
+        # By default, five seconds without clearing changes the grade from Checking to Bad.
         reading["grade"] = "Bad" if elapsed >= self.dwellSeconds else "Checking"

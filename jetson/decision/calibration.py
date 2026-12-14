@@ -91,6 +91,7 @@ def checkPostureSettings(calibration):
         clear = limit.get("exit")
         if not isFiniteNumber(start) or not isFiniteNumber(clear):
             raise ValueError("Each posture limit needs a start and a reset value.")
+        # Separate limits keep the warning from flickering near the cutoff.
         if not 0 <= clear < start:
             raise ValueError("Each posture limit needs 0 <= exit < enter")
 
@@ -115,6 +116,7 @@ def previewCalibration(points, settings, device):
     axes = shoulderDirections(points, 1)
     head = eyeCenter(points)
     sign = None
+    # The nose tells us which side of the shoulder line is forward.
     if head is not None and axes is not None and isVector(points.get("nose")):
         _, forward = axes
         direction = dot(subtract(points["nose"], head), forward)
@@ -144,6 +146,7 @@ def capturePersonCalibration(points, settings, device, person_id, confirmations)
         raise ValueError("Adjust placement or supply missing geometry before Save")
     if preview["posture"]["unavailable"]:
         raise ValueError("All five landmarks must be valid when saving a reference")
+    # The camera cannot tell whether the user has support or can read the screen.
     for item in ("supported_posture", "text_readable", "no_glare", "viewing_reference_measured"):
         if confirmations.get(item) is not True:
             raise ValueError(

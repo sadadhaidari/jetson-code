@@ -45,6 +45,7 @@ def depthStream(pipeline, calibration):
     stereo.setDefaultProfilePreset(dai.node.StereoDepth.PresetMode.HIGH_ACCURACY)
     stereo.setLeftRightCheck(True)
     stereo.setExtendedDisparity(True)
+    # Line up depth with the color image so the same pixel refers to the same point.
     stereo.setDepthAlign(dai.CameraBoardSocket.CAM_A)
     stereo.setOutputSize(*imageSize)
     left = monoCamera(pipeline, dai.CameraBoardSocket.CAM_B)
@@ -59,7 +60,7 @@ def depthStream(pipeline, calibration):
     colorCamera.video.link(resize.inputImage)
 
     sync = pipeline.create(dai.node.Sync)
-    # Group frames like the team camera. Check the tighter depth limit before using a pair.
+    # Group nearby frames here. Only use depth if the two frames are within 5 ms.
     halfFrameSeconds = 0.5 / fps
     sync.setSyncThreshold(timedelta(seconds=halfFrameSeconds))
     resize.out.link(sync.inputs["rgb"])

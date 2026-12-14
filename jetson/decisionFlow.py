@@ -64,7 +64,7 @@ def decisionTrace(engine, packet, now, posture=None):
 
 class CameraFlow:
     def __init__(self):
-        # Live input has no confirmed identity or desk calibration yet.
+        # Live frames stay on hold until the user and desk setup are known.
         self.engine = DecisionLogic({"max_input_age_s": 0.5})
         self.engine.command("start")
 
@@ -80,6 +80,7 @@ class CameraFlow:
                     "valid": True,
                     "visibility": point["confidence"],
                 }
+        # Start timing from when the camera took the picture.
         captured = now - data["ageMs"] / 1000
         allPointsVisible = len(points) == len(landmarkIndices)
         packet = {

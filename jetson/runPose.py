@@ -9,6 +9,7 @@ from ultralytics import YOLO
 
 
 def loadPose(webcam=False):
+    """Try the saved YOLO models in order until one runs on the Jetson."""
     files = ["yolo11n-pose.engine"]
     if webcam:
         files = ["yolo11s-pose.engine", "yolo11s-pose.pt"] + files
@@ -21,6 +22,7 @@ def loadPose(webcam=False):
                 model.overrides["imgsz"] = (384, 640)
             if file.endswith(".pt"):
                 model.overrides["half"] = True
+            # Try a blank frame first so a broken model fails before the preview opens.
             findPose(model, np.zeros((360, 640, 3), dtype=np.uint8))
             backend = "TensorRT" if file.endswith(".engine") else "PyTorch"
             return model, Path(file).stem + " " + backend

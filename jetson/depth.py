@@ -9,11 +9,13 @@ from postureAssessment import PostureAssessment
 
 
 def depthAt(depthMm, x, y, k=5):
-    """x and y are image fractions. Return millimeters or None for missing depth."""
+    """Use x and y from 0 to 1. Return depth in millimeters or None."""
     patch = depthPatch(depthMm, x, y, k)
+    # A zero means the camera could not measure that pixel.
     valid = patch[patch > 0]
     if valid.size == 0:
         return None
+    # The middle reading reduces the effect of a stray background pixel.
     return float(np.median(valid))
 
 
@@ -38,6 +40,7 @@ def depthLandmarks(keypoints, depthMm, frameShape, intrinsics):
         imageY = y / frameHeight
         patch = depthPatch(depthMm, imageX, imageY)
         valid = patch[patch > 0].astype(float)
+        # Skip the point unless more than half of its nearby pixels have depth.
         if valid.size <= patch.size / 2:
             continue
         depth = depthAt(depthMm, imageX, imageY)
@@ -45,6 +48,7 @@ def depthLandmarks(keypoints, depthMm, frameShape, intrinsics):
             continue
         depth = float(depth)
         points[name] = cameraXyz(x, y, depth, intrinsics)
+        # A large spread can mean the patch covers both the user and the background.
         differences = np.abs(valid - depth)
         quality[name] = {
             "mad_mm": float(np.median(differences)),

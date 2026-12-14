@@ -69,8 +69,7 @@ def span(pose, part):
 
 
 def estimatePose(pose, reference, distance):
-    # A change in eye spacing estimates head travel. Shoulder spacing gives a
-    # separate estimate so leaning forward need not move the whole chair.
+    # Track eyes and shoulders separately to tell a lean from a chair shift.
     eyes = span(pose, "eye")
     shoulders = span(pose, "shoulder")
     refEyes = span(reference, "eye")
@@ -80,11 +79,10 @@ def estimatePose(pose, reference, distance):
     if shoulders < eyes:
         return None
 
-    # Convert pixels to millimeters using the same assumed eye spacing as tracking.
+    # When the eyes look farther apart, the head appears closer to the camera.
     headScale = assumedEyeSpacingMm / eyes
     bodyScale = (assumedEyeSpacingMm / refEyes) * refShoulders / shoulders
-    # Measure image movement from the saved eye midpoint. A change in eye
-    # spacing alone should not create a height or sideways correction.
+    # Use the saved eye center so moving closer alone cannot shift the screen sideways.
     x0, y0 = midpoint(reference["left_eye"], reference["right_eye"])
     result = {}
     for name, (x, y) in pose.items():
@@ -116,6 +114,7 @@ class VirtualScreen:
     def advance(self, trace, now):
         trace["moveStart"] = self.moveStart
         target = trace["target"] if trace["state"] == "candidate_ready" else None
+        # If the decision changes to hold, stop at the current position.
         if target is None:
             if self.target is not None:
                 self.cancel()
@@ -125,8 +124,7 @@ class VirtualScreen:
             self.moveStart = trace["moveStart"] = self.position
             self.target = target
             self.started = now
-        # Preview the fixed target over one second. Only the simulated device
-        # reports completion, which starts the decision engine's cooldown.
+        # Take one second to move, easing in and out at the ends.
         progress = min(1, now - self.started)
         ease = progress * progress * (3 - 2 * progress)
         self.position = []
@@ -165,6 +163,7 @@ class MonitorSimulation:
         self.scan = scan
         self.screen = None
         self.recent.clear()
+        # Use measured depth with five good samples. Otherwise use the image estimate.
         self.stereo = len(self.depths) >= 5
         samples = self.depths if self.stereo else self.images
         if len(samples) < 5:
@@ -176,6 +175,7 @@ class MonitorSimulation:
         else:
             x, y = midpoint(self.reference["left_eye"], self.reference["right_eye"])
             self.imageOrigin = [.5 + x / shape[1], .5 + y / shape[0]]
+        # The preview assumes 650 mm when the image gives no distance estimate.
         self.distance = median(self.distances) if self.distances else 650
         reference = self.reference
         if not self.stereo:
@@ -184,6 +184,7 @@ class MonitorSimulation:
             return
         logic = DecisionLogic(CALIBRATION, DEVICE)
         if not self.stereo:
+            # Let the webcam score dip for up to 0.45 seconds before restarting the wait.
             logic.calibration["qualification_grace_s"] = .45
         self.home = [0, 300, 60]
         self.origin = midpoint(reference["left_eye"], reference["right_eye"])
@@ -204,7 +205,7 @@ class MonitorSimulation:
         for axis in range(3):
             center.append(self.home[axis] + viewingOffset[axis] - headOffset[axis])
 
-        # Camera right and down point opposite to desk right and up.
+        # The camera faces the user. Flip left and right, then change down to up.
         originX, originY, originZ = self.origin
         deskPoints = {}
         for name, (x, y, z) in pose.items():
@@ -271,7 +272,7 @@ class MonitorSimulation:
         if not pose:
             return None, None
 
-        # Keep five frames at low frame rates and 0.4 seconds of webcam movement.
+        # Keep at least five frames to smooth out small jumps in the points.
         self.recent.append((captured, pose))
         window = 0 if self.stereo else 0.4
         while len(self.recent) > 5 and captured - self.recent[0][0] > window:

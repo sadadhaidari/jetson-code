@@ -29,9 +29,9 @@ def openWebcam():
         camera.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
         camera.set(cv2.CAP_PROP_FRAME_HEIGHT, 360)
         camera.set(cv2.CAP_PROP_FPS, 30)
-        # One buffer stalled this EMEET at 20 fps. Two allow capture during inference.
+        # Two buffers let the camera take the next picture while YOLO checks this one.
         camera.set(cv2.CAP_PROP_BUFFERSIZE, 2)
-        # The C965 specification gives the diagonal field of view, not the horizontal one.
+        # The C965 lists a diagonal angle, so use the image diagonal too.
         intrinsics = None
         if "C965" in device.name.upper():
             width = camera.get(cv2.CAP_PROP_FRAME_WIDTH)
@@ -78,6 +78,7 @@ class ImageAssessment(PostureAssessment):
         if eyeWidth <= 0 or shoulderWidth <= 0:
             raise ValueError("Face the camera")
 
+        # Compare the eye and shoulder centers so sliding the chair sideways cancels out.
         shoulderCenter = (left[0] + right[0]) / 2
         eyeCenter = (leftEye[0] + rightEye[0]) / 2
         return {

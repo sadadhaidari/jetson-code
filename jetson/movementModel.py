@@ -15,8 +15,10 @@ class MovementTransformer(nn.Module):
 
     def forward(self, rows):
         features = self.input_projection(rows)
+        # Mark each frame's place in the sequence so the model can tell which came first.
         sequence = features + self.pos_embedding
         encodedFrames = self.transformer(sequence)
+        # The last frame now includes information from the earlier frames.
         lastFrame = encodedFrames[:, -1]
         return self.classifier(lastFrame)
 
@@ -28,7 +30,7 @@ def loadPredictor(weights):
     model.eval()
 
     def predict(batch):
-        """Return the movement probability for one float32 array shaped (1, 60, 38)."""
+        """Return the chance of movement from 60 frames with 38 values each."""
         with torch.inference_mode():
             frames = torch.from_numpy(batch)
             scores = model(frames)

@@ -8,7 +8,7 @@ from movement import loadMovement
 
 
 def eyeDistance(points, shape, intrinsics, paired):
-    """Compare the same two eyes in RGB and aligned stereo, along the camera axis."""
+    """Estimate distance from eye spacing and compare it with measured depth."""
     left, right = points.get("leftEye"), points.get("rightEye")
     if not left or not right:
         return None
@@ -38,7 +38,7 @@ def eyeDistance(points, shape, intrinsics, paired):
         focalX = float(intrinsics[0][0])
         focalY = float(intrinsics[1][1])
         if focalX > 0 and focalY > 0:
-            # Estimate distance independently of the stereo camera.
+            # The farther away the user sits, the closer the eyes look in the image.
             eyeSpan = hypot(dx / focalX, dy / focalY)
             image = assumedEyeSpacingMm / eyeSpan
 
@@ -63,7 +63,7 @@ class Tracking:
             try:
                 self.movement = loadMovement()
             except Exception as error:
-                # The optional checkpoint must never prevent the camera from starting.
+                # Start the camera even if the movement model cannot load.
                 print("Movement model unavailable:", error)
         self.reset()
 
@@ -81,6 +81,7 @@ class Tracking:
         frameOnTime = ageMs is not None and 0 <= ageMs <= 500
         inferenceOnTime = 0 <= inferenceMs <= 500
         fresh = frameOnTime and inferenceOnTime
+        # If depth arrives late, keep the image points and leave depth blank.
         depthOnTime = gapMs is not None and 0 <= gapMs <= maxPairGapMs
         paired = not self.webcam and fresh and depthOnTime
         points = cameraPoints(result, posture, paired) if fresh else {}

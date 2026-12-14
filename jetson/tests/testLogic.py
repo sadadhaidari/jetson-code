@@ -44,6 +44,7 @@ class LogicTests(unittest.TestCase):
                 position = packet["landmarks"][name]["xyz_mm"]
                 position[2] -= 140
             output = logic.processFrame(packet, now)
+        # Depth scores higher, but the forward lean leaves only height available.
         scores = output["calculations"]["axis_scores"]
         self.assertGreater(scores["z"], scores["y"])
         self.assertEqual(output["motors"]["axis"], "y")

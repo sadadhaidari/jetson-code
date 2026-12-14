@@ -131,6 +131,7 @@ class TrackingTests(unittest.TestCase):
         with patch("depth.monotonic", return_value=0):
             session.apply("reference")
         for i in range(1, 243):
+            # One bad eye position should not spoil the full scan.
             points[1][1] = 119 if i == 70 else 100
             frame(i)
         saved = camera.assessment.reference
@@ -199,6 +200,7 @@ class TrackingTests(unittest.TestCase):
         engine.stream = ("test", "simulation")
         for frame in range(351):
             now = frame / 10
+            # Brief tilts come first. Only the sustained tilt should trigger an alert.
             tilt = 11 if frame % 40 == 0 or frame >= 200 else 7
             engine.lastAt = now
             engine.compareReference({**neutral, "head_roll_deg": tilt}, now)

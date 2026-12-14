@@ -17,7 +17,7 @@ def viewingAngle(offset):
 
 
 def hasValidViewingSettings(distanceMm, angleDegrees):
-    """Return true when finite distance/angle values fit the selected guidance."""
+    """Check that both the viewing distance and angle are in range."""
     return (
         isFiniteNumber(distanceMm)
         and DISTANCE_RANGE_MM[0] <= distanceMm <= DISTANCE_RANGE_MM[1]
@@ -52,6 +52,7 @@ def checkScreenPlacement(eyePosition, device, alignmentToleranceMm):
                 "reason": "Valid viewing point and screen pose required",
             }
 
+    # Tilting the screen can raise its top edge above the eyes.
     top = device.get("screen_top_xyz_mm")
     height = None
     heightStatus = "unknown"
@@ -66,6 +67,7 @@ def checkScreenPlacement(eyePosition, device, alignmentToleranceMm):
     }
 
     statuses = [check["status"] for check in checks.values()]
+    # Report a known problem even if another measurement is missing.
     status = "within_guidance"
     if "fail" in statuses:
         status = "adjust_placement"

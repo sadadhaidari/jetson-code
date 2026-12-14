@@ -1,4 +1,4 @@
-"""Prepare the 60-frame input used on the team's threading branch."""
+"""Prepare 60 consecutive frames for Calum's movement model."""
 
 from collections import deque
 from pathlib import Path
@@ -23,12 +23,13 @@ def movementRows(points):
 
 
 def threadingInput(report):
-    """Return the (landmarks, timestampMs) pair consumed by the team worker."""
+    """Send Calum's code 33 rows of points and the frame time in milliseconds."""
     if not report["paired"]:
         return None
     rows = movementRows(report["points"])
     if rows is None:
         return None
+    # Fill only the five rows we track. Leave the other 28 rows at zero.
     landmarks = np.zeros((33, 4), dtype=np.float32)
     landmarks[teamIndices] = rows
     return landmarks, int(report["time"] * 1000)
@@ -55,6 +56,7 @@ class MovementWindow:
     def add(self, frame, timestamp, points):
         """Build two seconds of consecutive frames for Calum's model."""
         if self.lastFrame is not None:
+            # A missing frame can make a small movement look like a jump.
             gapSeconds = timestamp - self.times[-1]
             if frame != self.lastFrame + 1 or not 0 < gapSeconds <= 0.1:
                 self.reset()
@@ -72,14 +74,15 @@ class MovementWindow:
 
         if not self.timeToScore():
             return None
+        # Even 60 frames can cover too much time if the camera slows down.
         duration = timestamp - self.times[0]
         if not 1.85 <= duration <= 2.1:
             return None
-        # One batch contains 60 frames, each with 38 values.
+        # Each frame has 20 point values and 18 changes in position.
         return np.stack(self.rows).reshape(1, 60, 38)
 
     def frameFeatures(self, values):
-        # Track the nose and eyes over one frame and over fifteen frames.
+        # Compare the nose and eyes with the last frame and with 15 frames ago.
         face = values[:3, :3]
         shortChange = np.zeros_like(face)
         longChange = np.zeros_like(face)
@@ -99,7 +102,7 @@ class MovementWindow:
 
 
 class Movement:
-    """Run the existing checkpoint for comparison only. Never send a movement command."""
+    """Show the score on the desktop. It cannot trigger a move."""
 
     def __init__(self, window, predict):
         self.window = window

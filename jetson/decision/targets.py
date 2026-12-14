@@ -82,6 +82,7 @@ def calculateTarget(result, calibration, screen):
         result["blockers"].append("saved_viewing_offset_invalid")
         return
 
+    # Keep the screen at the same distance and angle as during setup.
     desired = subtract(viewing, viewingOffset)
     error = subtract(desired, screen)
     current = subtract(viewing, screen)
@@ -136,7 +137,7 @@ def boundScreenTarget(desired, device):
 
 
 def checkTravel(calculation, device):
-    """Limit the proposed move and flag an invalid starting position."""
+    """Keep the target in range. Hold if the screen already sits outside its limits."""
     desired = calculation["desired_xyz_mm"]
     bounded, reason = boundScreenTarget(desired, device)
     if reason:
@@ -156,7 +157,7 @@ def checkTravel(calculation, device):
 
 
 def scoreAxes(positionError, calibration):
-    """Subtract uncertainty before comparing each error with its limit."""
+    """Ignore the part of the error that could come from camera noise."""
     scores = {}
     for index, axis in enumerate("xyz"):
         band = calibration.get("bands_mm", {}).get(axis)
@@ -166,7 +167,8 @@ def scoreAxes(positionError, calibration):
         if not validBand or not validAllowance:
             return {}, "band_or_uncertainty_missing:" + axis
 
-        # A score above one means the error exceeds the allowed distance.
+        # For example, 35 mm of error minus 5 mm of possible noise leaves 30 mm.
+        # With a 20 mm limit, the score is 30 / 20 = 1.5.
         distance = abs(positionError[index])
         remaining = max(0, distance - allowance)
         scores[axis] = remaining / band
@@ -180,7 +182,7 @@ def depthIsBlocked(posture, flags):
 
 
 def getAllowedAxes(scores, posture, flags, calibration):
-    """A side lean stops all movement. A forward lean stops depth changes."""
+    """A side lean blocks all moves. Leaning forward or back blocks depth changes."""
     if "unavailable" in flags.values():
         return [], "configured_posture_measurement_unavailable"
     if flags.get("head_side_mm") == "outside_reference":
@@ -195,17 +197,18 @@ def getAllowedAxes(scores, posture, flags, calibration):
     if posture == "unknown":
         return [], None
     permitted = []
-    # Height wins if two axes have the same score.
+    # If scores tie, prefer height, then depth, then sideways movement.
     for axis in ("y", "z", "x"):
         if axis == "z" and depthIsBlocked(posture, flags):
             continue
+        # A score of 1 is still within the allowed distance.
         if axis in enabled and scores[axis] > 1:
             permitted.append(axis)
     return permitted, None
 
 
 def isCandidateValid(target, direction, permitted, device):
-    """Keep the target only while it is reachable and still ahead."""
+    """Drop the target if the screen passed it or can no longer reach it."""
     axis, positive = direction
     bounded, reason = boundScreenTarget(target, device)
     if axis not in permitted or reason:

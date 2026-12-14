@@ -84,7 +84,7 @@ def runExample():
     frame = 0
     for screenPosition in ([0, 320, 100], [0, 320, 110], [0, 350, 110]):
         engine.device["screen_xyz_mm"] = list(screenPosition)
-        # Include both endpoints of a three-second wait at four frames per second.
+        # At four frames per second, frame 13 arrives three seconds after frame 1.
         for _ in range(13):
             timestamp = frame / 4
             frame += 1

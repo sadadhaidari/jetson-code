@@ -82,6 +82,7 @@ class FlowTests(unittest.TestCase):
             trace = monitor.update(landmarks(0), frame, frame / 30)
         self.assertIsNotNone(trace["target"])
         before = monitor.position
+        # Losing an eye mid-move should stop the preview without marking the move complete.
         broken = landmarks(0)
         del broken["right_eye"]
         trace = monitor.update(broken, 100, 100 / 30)
@@ -242,6 +243,7 @@ class CameraSimulationTests(unittest.TestCase):
         self.assertEqual(self.step(height=70, age=550)["reason"], "stale_input")
 
     def testSmallDipPausesTheTimer(self):
+        # Four frames at 10 fps fit within the webcam's 0.45-second pause.
         for _ in range(20):
             trace = self.step(height=29)
         for _ in range(4):
