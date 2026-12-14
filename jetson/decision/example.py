@@ -1,4 +1,4 @@
-"""run with: python -m decision.example. all inputs below are software examples."""
+"""Run the sample with python -m decision.example."""
 
 import json
 from math import atan2, degrees, hypot
@@ -6,7 +6,7 @@ from math import atan2, degrees, hypot
 from .logic import DecisionLogic
 
 
-# these values demonstrate the contract; none are measured hardware settings.
+# These settings describe the virtual desk.
 LANDMARKS = {
     "nose": [40, 520, 780],
     "left_eye": [8, 540, 820],
@@ -54,7 +54,7 @@ DEVICE = {
 
 
 def makeExamplePacket(frame, timestamp):
-    """frame number + example time in seconds -> a complete desk-xyz input packet."""
+    """Generate one simulated frame with positions in millimeters."""
     return {
         "source_kind": "software",
         "source_session_id": "example-stream",
@@ -75,13 +75,13 @@ def makeExamplePacket(frame, timestamp):
 
 
 def runExample():
-    """return three full output packets: depth candidate, height candidate, then hold."""
+    """Propose depth, then height, then hold at the travel limit."""
     engine = DecisionLogic(CALIBRATION, DEVICE)
     engine.command("start")
     records = []
     frame = 0
-    for screen_position in ([0, 320, 100], [0, 320, 110], [0, 350, 110]):
-        engine.device["screen_xyz_mm"] = list(screen_position)
+    for screenPosition in ([0, 320, 100], [0, 320, 110], [0, 350, 110]):
+        engine.device["screen_xyz_mm"] = list(screenPosition)
         # fresh observations every 0.25 s allow three-second qualification.
         for _ in range(13):
             timestamp = frame / 4

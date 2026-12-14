@@ -8,7 +8,7 @@ from depth import depthAt
 from depthPosture import DepthPosture, depthLandmarks
 from hubSession import cameraAnchors
 from tracking import Tracking
-from landmarks import cameraPoints, modelPoints
+from landmarks import cameraPoints, modelPoints, validDepth
 from movement import loadMovement, MovementWindow
 
 
@@ -92,7 +92,8 @@ class TrackingTests(unittest.TestCase):
         del points["rightEye"]
         self.assertIsNone(read())
 
-    def testOptionalModel(self):
+    @patch("tracking.print")
+    def testOptionalModel(self, warning):
         with patch("tracking.loadMovement", side_effect=EOFError("Bad checkpoint")):
             oak = Tracking("test", False)
         self.assertIsNone(oak.movement)
@@ -100,6 +101,7 @@ class TrackingTests(unittest.TestCase):
         oak.movement.update.side_effect = RuntimeError("Model error")
         result = SimpleNamespace(keypoints=None)
         self.assertFalse(oak.report(result, None, 1, 1, 10, 1, 11)["modelLoaded"])
+        self.assertEqual(warning.call_count, 2)
 
     def testWebcamNeedsAllFive(self):
         from webcam import WebcamPosture
@@ -279,6 +281,12 @@ class TrackingTests(unittest.TestCase):
         engine.compareReference(values, 2)
         self.assertIsNone(postureReadings(engine))
         self.assertEqual(result["scores"]["side"], {"value": 1.5, "limit": 8, "grade": "Checking"})
+
+    def testDepthQualityLimits(self):
+        self.assertTrue(validDepth({"valid_fraction": 0.51, "mad_mm": 30}))
+        self.assertFalse(validDepth({"valid_fraction": 0.5, "mad_mm": 30}))
+        self.assertFalse(validDepth({"valid_fraction": 1, "mad_mm": 31}))
+        self.assertFalse(validDepth(None))
 
     def testEyeReference(self):
         from postureAssessment import PostureAssessment

@@ -2,8 +2,8 @@ import copy
 import math
 import unittest
 
-from decision.posture_assessment import PostureAssessment
-from decision.head_geometry import measureHeadFeatures
+from postureAssessment import PostureAssessment
+from headGeometry import measureHeadFeatures
 
 
 def view(frame=1):
@@ -29,7 +29,7 @@ def view(frame=1):
 class PostureTests(unittest.TestCase):
     def setUp(self):
         self.engine = PostureAssessment(
-            reference_seconds=1, min_frames=3, dwell_seconds=1
+            referenceSeconds=1, minFrames=3, dwellSeconds=1
         )
         self.now = 0
         self.frame = 0

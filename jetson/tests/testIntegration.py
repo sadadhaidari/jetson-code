@@ -1,5 +1,3 @@
-"""Run with python jetson/testIntegration.py. Only NumPy is required."""
-
 import unittest
 from unittest.mock import MagicMock, patch
 

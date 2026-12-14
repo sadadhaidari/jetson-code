@@ -1,21 +1,19 @@
-"""save a stable head reference and time changes from that reference."""
+"""Compare each frame with the posture saved during calibration."""
 
 from copy import deepcopy
 from statistics import median
-from landmarks import landmarkIndices
+from landmarks import landmarkIndices, validDepth
+from decision.inputs import isFiniteNumber, isVector
 from headGeometry import (
-    isFiniteNumber,
-    isVector,
-    subtractVectors,
-    dotProduct,
+    subtract,
+    dot,
     vectorLength,
     unitVector,
     crossProduct,
     measureHeadFeatures,
 )
 
-# these are prototype reference-change bands, not medical posture cutoffs.
-# ratios use saved shoulder width; angles use degrees.
+# Ratios use the shoulder width saved during calibration.
 postureBands = {
     "head_forward_ratio": 0.10,
     "head_side_ratio": 0.08,
@@ -33,9 +31,10 @@ class PostureAssessment:
     landmarks = tuple(landmarkIndices)
     measure = staticmethod(measureHeadFeatures)
 
-    def __init__(self, referenceSeconds=8, minFrames=30, dwellSeconds=5):
+    def __init__(self, referenceSeconds=8, minFrames=30, dwellSeconds=5, maxOutlierFraction=0.02):
         self.referenceSeconds = referenceSeconds
         self.minFrames = minFrames
+        self.maxOutlierFraction = maxOutlierFraction
         self.dwellSeconds = dwellSeconds
         self.reference = None
         self.capture = None
@@ -51,28 +50,12 @@ class PostureAssessment:
 
     def buildResult(self, state, reason, measurements=None, progress=0):
         measurements = measurements or self.buildMeasurements({})
-        headAvailable = all(
-            measurements[k]["status"] == "available"
-            for k in self.postureChecks
-        )
-        if not headAvailable or state == "unavailable":
-            headState = "unavailable"
-        elif state in ("calibrating", "uncalibrated"):
-            headState = state
-        else:
-            headState = "aligned"
-            for name, startedAt in self.timers.items():
-                if name.startswith("head") or name == "shoulder_tilt_deg":
-                    if self.lastAt - startedAt >= self.dwellSeconds:
-                        headState = "adjust"
-                        break
-                    headState = "checking"
-
+        available = all(measurements[name]["status"] == "available" for name in self.postureChecks)
         return {
             "state": state,
             "reason": reason,
             "scope": "head_shoulders",
-            "head_state": headState,
+            "head_state": state if available else "unavailable",
             "torso_state": "unavailable",
             "mode": self.mode,
             "progress": progress,
@@ -169,28 +152,27 @@ class PostureAssessment:
         age = view.get("capture_age_ms")
         if not isFiniteNumber(age) or age < 0 or age > 500:
             return self.markUnavailable("stale_frame")
-        points = {}
-        for name, xyz in view["points"].items():
-            if isVector(xyz) and name in self.landmarks:
-                points[name] = xyz
-        if mode == "depth":
-            if view.get("geometry_source") != "depthai_v2_cam_a_calibration_mesh":
-                return self.markUnavailable("landmark_geometry_changed")
-            quality = view.get("point_quality", {})
-            depthPoints = {}
-            for name, xyz in points.items():
-                sample = quality.get(name)
-                if not isinstance(sample, dict):
-                    continue
-                spread = sample.get("mad_mm")
-                validFraction = sample.get("valid_fraction")
-                if not isFiniteNumber(spread) or not 0 <= spread <= 30:
-                    continue
-                if isFiniteNumber(validFraction) and 0.5 < validFraction <= 1:
-                    depthPoints[name] = xyz
-            points = depthPoints
-        if any(name not in points for name in self.landmarks):
+        if mode == "depth" and view.get("geometry_source") != "depthai_v2_cam_a_calibration_mesh":
+            return self.markUnavailable("landmark_geometry_changed")
+        points = self.readPoints(view, mode)
+        if points is None:
             return self.markUnavailable("tracking_lost")
+        return self.assessPoints(view, points, now, upCamera)
+
+    def readPoints(self, view, mode):
+        points = {}
+        for name in self.landmarks:
+            xyz = view["points"].get(name)
+            if not isVector(xyz):
+                return None
+            if mode == "depth":
+                quality = view.get("point_quality")
+                if not isinstance(quality, dict) or not validDepth(quality.get(name)):
+                    return None
+            points[name] = xyz
+        return points
+
+    def assessPoints(self, view, points, now, upCamera):
         if upCamera is not None:
             if (
                 not isVector(upCamera)
@@ -198,13 +180,13 @@ class PostureAssessment:
                 or vectorLength(upCamera) > 1.01
             ):
                 return self.markUnavailable("camera_orientation_required")
-            if self.up is not None and dotProduct(self.up, upCamera) < 0.999:
+            if self.up is not None and dot(self.up, upCamera) < 0.999:
                 self.reference = None
                 self.capture = None
             self.up = list(upCamera)
         up = self.up or [0, -1, 0]
         try:
-            line = subtractVectors(points["right_shoulder"], points["left_shoulder"])
+            line = subtract(points["right_shoulder"], points["left_shoulder"])
             width = vectorLength(line)
             sign = self.reference["sign"] if self.reference else self.forwardSign(points, line, up)
             values = self.measure(
@@ -216,23 +198,22 @@ class PostureAssessment:
         if self.capture is not None:
             if not self.captureReference(points, values, width, up, sign, now):
                 return deepcopy(self.result)
+            # A completed scan replaces the width used for the last frame.
+            values = self.measure(points, up, self.reference["width"], self.reference["sign"])
         if not self.reference:
             self.result = self.buildResult(
                 "uncalibrated", "need_reference", self.buildMeasurements(values)
             )
             return deepcopy(self.result)
-        values = self.measure(
-            points, up, self.reference["width"], self.reference["sign"]
-        )
         return self.compareReference(values, now)
 
     def forwardSign(self, points, line, up):
-        right = unitVector(subtractVectors(line, [dotProduct(line, up) * x for x in up]))
+        right = unitVector(subtract(line, [dot(line, up) * x for x in up]))
         # Camera depth increases away from the lens, even when the nose and eyes have equal depth.
         return -1 if crossProduct(right, up)[2] > 0 else 1
 
     def captureReference(self, points, values, width, up, sign, now):
-        """save a median reference only after enough quiet, unique frames."""
+        """Save the median of a stable scan."""
         if not all(name in values for name in self.postureChecks):
             self.markUnavailable("landmark_geometry_changed")
             return False
@@ -264,7 +245,7 @@ class PostureAssessment:
             changes = [abs(row[name] - center[name]) for row in rows]
             # A single noisy landmark should not reject eight seconds of steady frames.
             outside = sum(change > postureBands[name] for change in changes)
-            if median(changes) > postureBands[name] / 4 or outside > len(changes) * 0.02:
+            if median(changes) > postureBands[name] / 4 or outside > len(changes) * self.maxOutlierFraction:
                 self.result = self.buildResult("uncalibrated", "reference_unstable")
                 return False
         self.reference = {
@@ -276,7 +257,7 @@ class PostureAssessment:
         return True
 
     def compareReference(self, values, now):
-        """Time each measured change until it returns to the recovery limit."""
+        """Track posture and alert time separately."""
         measurements = self.buildMeasurements(values)
         for name in self.postureChecks:
             metric = measurements[name]
@@ -284,7 +265,7 @@ class PostureAssessment:
             if not isFiniteNumber(change):
                 return self.markUnavailable("landmark_geometry_changed")
             metric["score"] = abs(change) / metric["enter"]
-            # The score has a lower recovery limit. Only time above the full limit counts for alerts.
+            # An alert needs continuous time over the full limit.
             if abs(change) > metric["enter"] + 1e-12:
                 self.alertStarts.setdefault(name, now)
             else:

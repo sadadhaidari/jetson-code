@@ -1,28 +1,12 @@
-"""five-landmark geometric features, not clinical neck angles. see readme.md."""
+"""Measure head movement in desk coordinates."""
 
 from math import atan2, degrees, hypot
 from .inputs import isFiniteNumber, isVector
-
-
-def midpoint(first, second):
-    """two equal-length coordinate vectors -> their component-by-component mean."""
-    return [(a + b) / 2 for a, b in zip(first, second)]
-
-
-def subtract(first, second):
-    """two equal-length vectors -> first minus second, in the same units."""
-    return [a - b for a, b in zip(first, second)]
-
-
-def dot(first, second):
-    """two equal-length vectors -> sum of matching component products."""
-    return sum(a * b for a, b in zip(first, second))
+from headGeometry import midpoint, subtract, dot
 
 
 def shoulderDirections(points, forward_sign):
-    """input: desk landmarks in mm and calibrated forward_sign (+1 or -1).
-    do: normalize the shoulder line in the horizontal xz plane.
-    return: (right, forward) unit vectors, or none for missing/degenerate data."""
+    """Find the horizontal right and forward directions at the desk."""
     if type(forward_sign) not in (int, float) or forward_sign not in (-1, 1):
         return None
     if not all(isVector(points.get(n)) for n in ("left_shoulder", "right_shoulder")):
@@ -37,9 +21,7 @@ def shoulderDirections(points, forward_sign):
 
 
 def measurePosture(points, forward_sign):
-    """input: nose, left/right eye and left/right shoulder desk xyz; forward_sign.
-    do: form head/shoulder midpoints, project offsets, calculate eye/nose angles.
-    return: values, reference points and reasons for unavailable measurements."""
+    """Measure the head relative to the shoulders in desk coordinates."""
     names = (
         "head_forward_mm",
         "head_side_mm",
@@ -91,9 +73,7 @@ def measurePosture(points, forward_sign):
 
 
 def compareReference(values, reference):
-    """input: current and saved measurement dictionaries with matching units.
-    do: subtract the saved value; wrap angle changes into [-180, 180) degrees.
-    return: changes by measurement name, with none for missing dependencies."""
+    """Subtract the saved readings and wrap angle changes at 180 degrees."""
     changes = {}
     for name, value in values.items():
         baseline = reference.get(name)
@@ -110,9 +90,7 @@ def compareReference(values, reference):
 
 
 def updatePostureFlags(changes, limits, previous):
-    """input: measurement changes, per-feature enter/exit limits, previous flags.
-    do: compare absolute change with the entry or active-state exit threshold.
-    return: within_reference, outside_reference or unavailable for each feature."""
+    """Keep a warning active until the reading reaches its lower reset limit."""
     flags = {}
     for name, limit in limits.items():
         change = changes.get(name)
@@ -131,13 +109,11 @@ def updatePostureFlags(changes, limits, previous):
 
 
 def assessPosture(points, calibration):
-    """input: desk xyz landmarks and the person's saved reference/settings.
-    do: measure visible geometry and compare it with the personal baseline.
-    return: measurements with value/reference/change/units/status and an offset label."""
+    """Compare the head and shoulders with the saved desk pose."""
     measured = measurePosture(points, calibration.get("forward_sign"))
     reference = calibration.get("posture_reference", {})
     changes = compareReference(measured["values"], reference)
-    # this label describes displacement only; backward displacement is not recline.
+    # A backward head shift alone cannot confirm a reclined seat.
     posture = "within_reference"
     if measured["unavailable"] or any(
         changes.get(k) is None for k in ("head_side_mm", "head_forward_mm")

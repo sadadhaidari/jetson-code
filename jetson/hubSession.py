@@ -8,6 +8,9 @@ from queue import Empty, Queue
 from threading import Event, Thread
 from time import monotonic, sleep
 
+from decisionFlow import CameraFlow
+from monitorSimulation import MonitorSimulation
+
 
 def postureReadings(assessment):
     result = assessment.result
@@ -155,24 +158,70 @@ def cameraStatus(session, depthSession=None):
     return status
 
 
-def streamCamera(send, actions, closed, heartbeat, webcam=False):
+def applyAction(action, frame, session, depthSession):
+    session.apply(action, frame)
+    if depthSession is None:
+        return
+    if action != "reference":
+        depthSession.apply(action)
+    elif session.pendingScan == frame:
+        # Match the depth scan to the same camera frame.
+        depthSession.apply("cancel")
+        depthSession.apply("reference", frame)
+
+
+def checkOakFrame(result, packet, session, depthSession, tracking, inferenceMs):
+    from oakCamera import captureAgeMs, depthMatches, pairGapMs
+
+    rgb = packet["rgb"]
+    depth = packet["depth_aligned"]
+    frame = rgb.getSequenceNum()
+    timestamp = rgb.getTimestampDevice().total_seconds()
+    depthMm = depth.getFrame() if depthMatches(rgb, depth) else None
+    age = captureAgeMs(rgb)
+    now = monotonic()
+    session.posture.checkImage(result, frame, now, age)
+    depthSession.posture.checkPose(result, depthMm, frame, age, now)
+    depthSession.settleReference()
+    return tracking.report(result, depthSession.posture, frame, timestamp, inferenceMs,
+                           pairGapMs(rgb, depth), age)
+
+
+def previewFrame(image, session, depthSession, anchors, report, flow, monitor):
     import cv2
+
+    success, encoded = cv2.imencode(".jpg", image, [cv2.IMWRITE_JPEG_QUALITY, 75])
+    if not success:
+        return None
+    status = cameraStatus(session, depthSession)
+    decision = None
+    if report:
+        decision = flow.update(report, status["posture"])
+        scanFrames = len(session.posture.assessment.capture or [])
+        decision["simulation"] = monitor.update(
+            report, image.shape, status, session.referenceScan, monotonic(), scanFrames
+        )
+    return {
+        **status,
+        "anchors": anchors,
+        "tracking": report,
+        "decision": decision,
+        "jpeg": base64.b64encode(encoded).decode("ascii"),
+    }
+
+
+def streamCamera(send, actions, closed, heartbeat, webcam=False):
     from depthPosture import DepthPosture
     from runPose import findPose, loadPose
     from tracking import Tracking
-    try:
-        from decisionFlow import CameraFlow
-        from monitorSimulation import MonitorSimulation
-        flow = CameraFlow()
-        monitor = MonitorSimulation()
-    except ImportError:
-        flow = None
-
     from webcam import WebcamPosture, openWebcam, webcamFrames
+
+    flow = CameraFlow()
+    monitor = MonitorSimulation()
     if webcam:
         camera = openWebcam()
     else:
-        from oakCamera import captureAgeMs, depthMatches, oakPackets, openOakQueue, pairGapMs
+        from oakCamera import oakPackets, openOakQueue
         camera = openOakQueue(True)
 
     with camera as (cameraQueue, intrinsics):
@@ -192,30 +241,19 @@ def streamCamera(send, actions, closed, heartbeat, webcam=False):
             while True:
                 try:
                     action = actions.get_nowait()
-                    session.apply(action, frame)
-                    if flow:
-                        monitor.pause()
-                    if depthSession:
-                        if action != "reference":
-                            depthSession.apply(action)
-                        elif session.pendingScan == frame:
-                            depthSession.apply("cancel")
-                            depthSession.apply("reference", frame)
-                    if session.paused:
-                        tracking.reset()
-                    send(cameraStatus(session, depthSession))
                 except Empty:
                     break
+                applyAction(action, frame, session, depthSession)
+                monitor.pause()
+                if session.paused:
+                    tracking.reset()
+                send(cameraStatus(session, depthSession))
 
             if packet is None:
                 sleep(0.002)
                 continue
 
-            if webcam:
-                image = packet
-            else:
-                rgb, depth = packet["rgb"], packet["depth_aligned"]
-                image = rgb.getCvFrame()
+            image = packet if webcam else packet["rgb"].getCvFrame()
             anchors = report = None
             if not session.paused:
                 started = monotonic()
@@ -225,36 +263,13 @@ def streamCamera(send, actions, closed, heartbeat, webcam=False):
                     session.posture.checkImage(result, frame, monotonic(), inferenceMs)
                     report = tracking.report(result, session.posture, frame, started, inferenceMs)
                 else:
-                    index = rgb.getSequenceNum()
-                    timestamp = rgb.getTimestampDevice().total_seconds()
-                    depthMm = depth.getFrame() if depthMatches(rgb, depth) else None
-                    age = captureAgeMs(rgb)
-                    now = monotonic()
-                    session.posture.checkImage(result, index, now, age)
-                    depthSession.posture.checkPose(result, depthMm, index, age, now)
-                    depthSession.settleReference()
-                    report = tracking.report(result, depthSession.posture, index, timestamp, inferenceMs,
-                                             pairGapMs(rgb, depth), age)
+                    report = checkOakFrame(result, packet, session, depthSession, tracking, inferenceMs)
                 session.settleReference()
                 anchors = cameraAnchors(result, report["points"])
 
-            success, encoded = cv2.imencode(".jpg", image, [cv2.IMWRITE_JPEG_QUALITY, 75])
-            if success:
-                status = cameraStatus(session, depthSession)
-                decision = None
-                if flow and report:
-                    decision = flow.update(report, status["posture"])
-                    scanFrames = len(session.posture.assessment.capture or [])
-                    decision["simulation"] = monitor.update(
-                        report, image.shape, status, session.referenceScan, monotonic(), scanFrames
-                    )
-                send({
-                    **status,
-                    "anchors": anchors,
-                    "tracking": report,
-                    "decision": decision,
-                    "jpeg": base64.b64encode(encoded).decode("ascii"),
-                })
+            preview = previewFrame(image, session, depthSession, anchors, report, flow, monitor)
+            if preview:
+                send(preview)
 
 
 def main():
@@ -277,7 +292,7 @@ def main():
                 except (ImportError, RuntimeError):
                     webcam = True
             streamCamera(send, actions, closed, heartbeat, webcam)
-    except (RuntimeError, ValueError) as error:
+    except (ImportError, RuntimeError, ValueError) as error:
         if not closed.is_set():
             send({"state": "failed", "message": str(error)})
 

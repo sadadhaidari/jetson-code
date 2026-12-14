@@ -1,4 +1,4 @@
-"""give the pc, lights and motors separate outputs from the same frame."""
+"""Build desktop, light and motor outputs for the same frame."""
 
 from copy import deepcopy
 
@@ -33,15 +33,12 @@ def buildOutputPacket(
     blockers=(),
     events=(),
 ):
-    """input: packet id, source observation, calculations, decision and optional target.
-    do: collect trace information and separate data for each subsystem reader.
-    return: one dictionary with receipt, input, calculations, decision, motors,
-    rgb and pc sections. xyz is desk-frame mm; residual is desired minus target."""
+    """Include the decision, proposed target and remaining distance in millimeters."""
     screen = calculation.get("desired_xyz_mm")
     error = calculation.get("error_xyz_mm")
     residual = None
     if target is not None:
-        # remaining xyz error if the proposed target is reached, not measured completion.
+        # This gap assumes the screen reaches its target.
         residual = [a - b for a, b in zip(screen, target)]
     return {
         "schema_version": 1,
@@ -69,7 +66,7 @@ def buildOutputPacket(
             "command": "move_to" if target is not None else None,
             "axis": axis,
             "target_xyz_mm": target,
-            # a candidate describes a move. this version has no motor transport.
+            # The simulator never sends a motor command.
             "dispatch_allowed": False,
             "blockers": list(blockers) + ["controller_transport_not_connected"],
         },
@@ -92,12 +89,9 @@ def buildOutputPacket(
 
 
 def readSubsystemOutput(packet, subsystem):
-    """input: output packet and subsystem name: motors, rgb or pc.
-    do: copy that subsystem's section and attach the packet's source identity.
-    return: (section_copy, receipt). unknown subsystem names raise valueerror."""
+    """Copy one output and identify which frame it came from."""
     if subsystem not in ("motors", "rgb", "pc"):
         raise ValueError("Unknown subsystem")
-    # carry source identity so a reader cannot acknowledge a different packet.
     receipt = {
         key: packet[key] for key in ("packet_id", "source_session_id", "source_frame")
     }
@@ -106,7 +100,6 @@ def readSubsystemOutput(packet, subsystem):
 
 
 def receiptMatches(packet, receipt, subsystem):
-    """packet + reader receipt + subsystem -> true only when identity/status match."""
     if not isinstance(receipt, dict):
         return False
     _, expected = readSubsystemOutput(packet, subsystem)

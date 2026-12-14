@@ -1,16 +1,16 @@
-"""check measurable screen placement against selected workstation guidance."""
+"""Check the screen position against the selected viewing limits."""
 
 from math import atan2, degrees, hypot
 from .inputs import isFiniteNumber, isVector
 
 SOURCE = "https://www.osha.gov/etools/computer-workstations/components/monitors"
-# selected osha general monitor guidance, not universal medical pass/fail limits.
+# These are the monitor placement ranges used in the simulation.
 DISTANCE_RANGE_MM = (500, 1000)
 VIEWING_ANGLE_RANGE_DEG = (15, 20)
 
 
 def hasValidViewingSettings(distance_mm, angle_deg):
-    """return true when finite distance/angle values fit the selected guidance."""
+    """Return true when finite distance/angle values fit the selected guidance."""
     return (
         isFiniteNumber(distance_mm)
         and DISTANCE_RANGE_MM[0] <= distance_mm <= DISTANCE_RANGE_MM[1]
@@ -20,9 +20,7 @@ def hasValidViewingSettings(distance_mm, angle_deg):
 
 
 def checkScreenPlacement(viewing_xyz_mm, device, alignment_tolerance_mm):
-    """input: viewing xyz, screen center/top xyz and lateral allowance, all in mm.
-    do: compare distance, downward angle, alignment and top height with criteria.
-    return: per-check value/status/criterion and an overall placement status."""
+    """Check screen distance, angle, alignment and height."""
     checks = {}
     screen = device.get("screen_xyz_mm")
     valid = (
@@ -78,11 +76,11 @@ def checkScreenPlacement(viewing_xyz_mm, device, alignment_tolerance_mm):
             }
     # supply the highest point of the visible screen edge, including panel tilt.
     top = device.get("screen_top_xyz_mm")
-    top_delta = top[1] - viewing_xyz_mm[1] if valid and isVector(top) else None
+    topDelta = top[1] - viewing_xyz_mm[1] if valid and isVector(top) else None
     checks["screen_top_above_reference_mm"] = {
-        "value": top_delta,
-        "status": ("pass" if top_delta <= 0 else "fail")
-        if top_delta is not None
+        "value": topDelta,
+        "status": ("pass" if topDelta <= 0 else "fail")
+        if topDelta is not None
         else "unknown",
         "criterion": "Top of screen at or below viewing level",
         "source": SOURCE,

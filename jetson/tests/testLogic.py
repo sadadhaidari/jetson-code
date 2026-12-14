@@ -8,6 +8,16 @@ from decision.profiles import ProfileStore
 
 
 class LogicTests(unittest.TestCase):
+    def testMissingHeadFrameBlocksMove(self):
+        logic = DecisionLogic(CALIBRATION, DEVICE)
+        logic.command("start")
+        logic.assessView({}, now=0)
+        for frame in range(13):
+            now = frame / 4
+            result = logic.processFrame(makeExamplePacket(frame, now), now)
+            self.assertEqual(result["decision"]["reason"], "head_posture_frame_mismatch")
+            self.assertIsNone(result["motors"]["target_xyz_mm"])
+
     def testExampleReachesBoundsThenHolds(self):
         outputs = runExample()
         self.assertEqual(

@@ -1,4 +1,4 @@
-"""check a proposed calibration before it replaces the saved one."""
+"""Check a proposed calibration before it replaces the saved one."""
 
 from .inputs import isFiniteNumber, isVector
 from copy import deepcopy
@@ -9,9 +9,7 @@ from .posture import measurePosture, shoulderDirections, dot, subtract
 
 
 def validateCalibration(calibration):
-    """input: proposed calibration dictionary with identity, geometry and limits.
-    do: check required fields, numeric ranges and consistency of saved offsets.
-    return: none if accepted; raise valueerror with the failed rule otherwise."""
+    """Reject incomplete or inconsistent calibration values before saving."""
     if not isinstance(calibration, dict):
         raise ValueError("calibration must be an object")
     for key in ("bands_mm", "uncertainty_mm"):
@@ -69,10 +67,10 @@ def validateCalibration(calibration):
     limits = calibration.get("posture_limits", {})
     if not isinstance(limits, dict):
         raise ValueError("posture_limits must be an object")
-    feature_names = measurePosture({}, None)["values"]
+    featureNames = measurePosture({}, None)["values"]
     for name, limit in limits.items():
         if (
-            name not in feature_names
+            name not in featureNames
             or not isinstance(limit, dict)
             or not isFiniteNumber(limit.get("enter"))
             or not isFiniteNumber(limit.get("exit"))
@@ -95,7 +93,7 @@ def validateCalibration(calibration):
         reference = calibration["posture_reference"]
         if (
             not isinstance(reference, dict)
-            or any(not isFiniteNumber(reference.get(k)) for k in feature_names)
+            or any(not isFiniteNumber(reference.get(k)) for k in featureNames)
             or type(calibration.get("forward_sign")) not in (int, float)
             or calibration["forward_sign"] not in (-1, 1)
         ):
@@ -105,12 +103,10 @@ def validateCalibration(calibration):
 
 
 def previewCalibration(points, settings, device):
-    """input: validated desk landmarks, setup settings and current screen geometry.
-    do: establish forward direction and check the chosen viewing reference.
-    return: placement report, posture values, viewing xyz and forward_sign."""
+    """Check the screen position before the user saves a reference."""
     if not isinstance(settings.get("bands_mm", {}), dict):
         raise ValueError("bands_mm must be an object")
-    head_offset = settings.get("head_offset_mm")
+    headOffset = settings.get("head_offset_mm")
     axes = shoulderDirections(points, 1)
     measured = measurePosture(points, 1)
     head = measured["head_xyz_mm"]
@@ -121,8 +117,8 @@ def previewCalibration(points, settings, device):
             sign = 1 if direction > 0 else -1
     measured = measurePosture(points, sign)
     viewing = (
-        [a + b for a, b in zip(head, head_offset)]
-        if head is not None and isVector(head_offset)
+        [a + b for a, b in zip(head, headOffset)]
+        if head is not None and isVector(headOffset)
         else None
     )
     report = checkScreenPlacement(
@@ -137,9 +133,7 @@ def previewCalibration(points, settings, device):
 
 
 def capturePersonCalibration(points, settings, device, person_id, confirmations):
-    """input: fresh desk landmarks, settings, device pose, person id, confirmations.
-    do: require placement checks, save six baseline values and actual viewing offset.
-    return: a new validated calibration dictionary; raise valueerror if rejected."""
+    """Save the viewing offset and posture for this person."""
     if not isinstance(confirmations, dict):
         raise ValueError("Confirmations must be an object")
     preview = previewCalibration(points, settings, device)

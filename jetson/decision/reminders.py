@@ -1,12 +1,10 @@
-"""geometry and time -> due reminder events; history belongs to the decision loop."""
+"""Time each posture and screen alignment reminder separately."""
 
 from .inputs import isFiniteNumber
 
 
 def updateReminders(calculation, timestamp, calibration, history):
-    """input: calculation/flags, source time in seconds, settings, timer history.
-    do: start, clear and expire each posture/alignment timer independently.
-    return: event-name list; also update history in place for the next observation."""
+    """Send each reminder once until its condition clears."""
     delay = calibration.get("reminder_seconds")
     if not isFiniteNumber(delay) or delay <= 0:
         return []
@@ -16,23 +14,23 @@ def updateReminders(calculation, timestamp, calibration, history):
         name + "_reminder": state == "outside_reference"
         for name, state in flags.items()
     }
-    fallback_feature = {
+    fallbackFeature = {
         "forward_offset": "head_forward_mm",
         "side_offset": "head_side_mm",
     }.get(calculation.get("posture"))
-    # only a flag for this condition replaces its fallback reminder.
+    # Avoid a second warning for the same lean.
     conditions["posture_reminder"] = (
-        fallback_feature is not None and fallback_feature not in flags
+        fallbackFeature is not None and fallbackFeature not in flags
     )
-    # a removed or unavailable feature cannot keep an old reminder running.
-    for event in list(history):
-        if event != "alignment_reminder" and event not in conditions:
-            history.pop(event, None)
+
     error = calculation.get("error_xyz_mm", [0, 0, 0])
     band = calibration.get("bands_mm", {}).get("x")
     conditions["alignment_reminder"] = (
         isFiniteNumber(band) and band > 0 and abs(error[0]) > band
     )
+    for event in list(history):
+        if event not in conditions:
+            del history[event]
     for event, active in conditions.items():
         if not active:
             history.pop(event, None)

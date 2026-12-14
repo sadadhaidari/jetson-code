@@ -1,11 +1,11 @@
-"""convert image pixels and camera points into calibrated desk coordinates."""
+"""Convert image pixels and camera points into calibrated desk coordinates."""
 
 from math import isclose
 from .inputs import isFiniteNumber, isVector
 
 
 def projectPixelToCamera(point, intrinsics, rotation, image_size):
-    """turn a pixel and its measured depth into camera xyz in mm."""
+    """Turn a pixel and its measured depth into camera xyz in mm."""
     if not isinstance(intrinsics, dict) or not isVector(
         intrinsics.get("image_size"), 2
     ):
@@ -14,43 +14,43 @@ def projectPixelToCamera(point, intrinsics, rotation, image_size):
     if intrinsics.get("undistorted") is not True:
         raise ValueError("Confirm undistorted pixel geometry before projection")
     width, height = intrinsics["image_size"]
-    expected_size = [width, height]
+    expectedSize = [width, height]
     if rotation in (90, 270):
-        expected_size = [height, width]
-    if image_size != expected_size or rotation not in (0, 90, 180, 270):
+        expectedSize = [height, width]
+    if image_size != expectedSize or rotation not in (0, 90, 180, 270):
         raise ValueError("Image size/rotation does not match camera calibration")
-    pixel_x = point["x_pixel"]
-    pixel_y = point["y_pixel"]
+    pixelX = point["x_pixel"]
+    pixelY = point["y_pixel"]
     depth = point["depth_mm"]
     if (
-        not all(isFiniteNumber(value) for value in (pixel_x, pixel_y, depth))
+        not all(isFiniteNumber(value) for value in (pixelX, pixelY, depth))
         or depth <= 0
     ):
         raise ValueError("Valid pixel coordinates and positive optical depth required")
-    if not (0 <= pixel_x < image_size[0] and 0 <= pixel_y < image_size[1]):
+    if not (0 <= pixelX < image_size[0] and 0 <= pixelY < image_size[1]):
         raise ValueError("Landmark is outside the image")
     # undo display rotation before using the original camera intrinsics.
     if rotation == 90:
-        pixel_x, pixel_y = pixel_y, height - 1 - pixel_x
+        pixelX, pixelY = pixelY, height - 1 - pixelX
     elif rotation == 180:
-        pixel_x, pixel_y = width - 1 - pixel_x, height - 1 - pixel_y
+        pixelX, pixelY = width - 1 - pixelX, height - 1 - pixelY
     elif rotation == 270:
-        pixel_x, pixel_y = width - 1 - pixel_y, pixel_x
-    # fx/fy are focal lengths; cx/cy locate the optical center, all in pixels.
+        pixelX, pixelY = width - 1 - pixelY, pixelX
+    # Focal lengths and the optical center are in pixels.
     fx = intrinsics["fx"]
     fy = intrinsics["fy"]
     cx = intrinsics["cx"]
     cy = intrinsics["cy"]
     if not all(isFiniteNumber(value) for value in (fx, fy, cx, cy)) or min(fx, fy) <= 0:
         raise ValueError("Invalid camera intrinsics")
-    # pixel offset / focal length gives a ray direction; multiply by depth.
-    camera_x = (pixel_x - cx) * depth / fx
-    camera_y = (pixel_y - cy) * depth / fy
-    return [camera_x, camera_y, depth]
+    # Scale the camera ray by the measured depth.
+    cameraX = (pixelX - cx) * depth / fx
+    cameraY = (pixelY - cy) * depth / fy
+    return [cameraX, cameraY, depth]
 
 
 def isRotationMatrix(rotation):
-    """check that the matrix rotates points without stretching or mirroring them."""
+    """Check that the matrix rotates points without stretching or mirroring them."""
     if (
         not isinstance(rotation, list)
         or len(rotation) != 3
@@ -58,11 +58,11 @@ def isRotationMatrix(rotation):
     ):
         return False
     # each row has length one and is perpendicular to the other rows.
-    for row_index, row in enumerate(rotation):
-        for other_index, other in enumerate(rotation):
+    for rowIndex, row in enumerate(rotation):
+        for otherIndex, other in enumerate(rotation):
             product = sum(a * b for a, b in zip(row, other))
             expected = 0
-            if row_index == other_index:
+            if rowIndex == otherIndex:
                 expected = 1
             if not isclose(product, expected, rel_tol=0, abs_tol=1e-6):
                 return False
@@ -77,27 +77,27 @@ def isRotationMatrix(rotation):
 
 
 def cameraToDesk(xyz, pose):
-    """rotate a camera point and add the camera's position at the desk."""
+    """Rotate a camera point and add the camera's position at the desk."""
     rotation = pose["rotation"]
     translation = pose["translation_mm"]
     if not isVector(xyz) or not isVector(translation) or not isRotationMatrix(rotation):
         raise ValueError("Invalid camera-to-desk transform")
-    desk_xyz = []
+    deskXyz = []
     # each desk coordinate is one rotation-matrix row times xyz, plus offset.
     for axis in range(3):
         coordinate = translation[axis]
         for component in range(3):
             coordinate += rotation[axis][component] * xyz[component]
-        desk_xyz.append(coordinate)
-    return desk_xyz
+        deskXyz.append(coordinate)
+    return deskXyz
 
 
 def getDeskLandmarks(observation, calibration):
-    """return desk points in mm and a reason for each point that was skipped."""
+    """Return desk points in mm and a reason for each point that was skipped."""
     points = {}
     rejected = {}
-    visibility_limit = calibration.get("min_visibility")
-    if not isFiniteNumber(visibility_limit) or not 0 <= visibility_limit <= 1:
+    visibilityLimit = calibration.get("min_visibility")
+    if not isFiniteNumber(visibilityLimit) or not 0 <= visibilityLimit <= 1:
         return points, {"all": "visibility_limit_missing"}
     for name, point in observation["landmarks"].items():
         try:
@@ -108,7 +108,7 @@ def getDeskLandmarks(observation, calibration):
             visibility = point.get("visibility")
             if (
                 not isFiniteNumber(visibility)
-                or not visibility_limit <= visibility <= 1
+                or not visibilityLimit <= visibility <= 1
             ):
                 raise ValueError("Visibility is missing or below the configured limit")
             frame = observation["coordinate_frame"]

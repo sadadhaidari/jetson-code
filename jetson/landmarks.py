@@ -1,5 +1,7 @@
 """Five landmarks shared by the camera, posture checks and movement model."""
 
+from decision.inputs import isFiniteNumber
+
 maxPairGapMs = 5
 
 # Calum's input order. YOLO uses different indices for the same five points.
@@ -31,6 +33,16 @@ def imageLandmarks(keypoints, frameShape):
             yield name, x, y, confidence
 
 
+def validDepth(quality):
+    """Require over half the patch and at most 30 mm of depth spread."""
+    if not isinstance(quality, dict):
+        return False
+    fraction = quality.get("valid_fraction")
+    spread = quality.get("mad_mm")
+    return (isFiniteNumber(fraction) and 0.5 < fraction <= 1
+            and isFiniteNumber(spread) and 0 <= spread <= 30)
+
+
 # x and y are fractions of the image. xyzMm is [right, down, forward] from the camera.
 # valid means the point has usable measured depth. A webcam point can still have x and y.
 def cameraPoints(result, posture, depthReady):
@@ -43,7 +55,7 @@ def cameraPoints(result, posture, depthReady):
     for name, x, y, confidence in imageLandmarks(rows, result.orig_shape):
         xyz = posture.points.get(name) if depthReady else None
         quality = posture.quality.get(name) if xyz is not None else None
-        valid = quality is not None and quality["valid_fraction"] > 0.5 and quality["mad_mm"] <= 30
+        valid = validDepth(quality)
         points[cameraLabel(name)] = {
             "x": x / width,
             "y": y / height,

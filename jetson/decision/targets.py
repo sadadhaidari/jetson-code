@@ -1,10 +1,10 @@
-"""check screen travel limits and choose a permitted correction axis."""
+"""Choose one direction within the screen travel limits."""
 
 from .inputs import isFiniteNumber, isVector
 
 
 def boundScreenTarget(desired, device):
-    """keep each target coordinate between its travel limits in mm."""
+    """Keep each target coordinate between its travel limits in mm."""
     if not isVector(desired):
         return None, "desired_position_invalid"
     travel = device.get("travel_mm")
@@ -21,7 +21,7 @@ def boundScreenTarget(desired, device):
 
 
 def getTargetBlocker(desired, device):
-    """desk xyz + supplied travel intervals -> first invalid/outside reason or none."""
+    """Report the first axis outside its travel limits."""
     bounded, reason = boundScreenTarget(desired, device)
     if reason:
         return reason
@@ -32,9 +32,7 @@ def getTargetBlocker(desired, device):
 
 
 def scoreAxes(error_xyz_mm, calibration):
-    """input: signed xyz error, per-axis bands and uncertainty allowances, all in mm.
-    do: score each axis as max(0, abs(error) - allowance) / band.
-    return: (scores, none), or ({}, reason) when a setting is missing/invalid."""
+    """Subtract uncertainty before comparing each error with its limit."""
     scores = {}
     for index, axis in enumerate("xyz"):
         band = calibration.get("bands_mm", {}).get(axis)
@@ -46,14 +44,13 @@ def scoreAxes(error_xyz_mm, calibration):
             or allowance < 0
         ):
             return {}, "band_or_uncertainty_missing:" + axis
-        # subtract uncertainty, then compare the remaining error with the band.
-        # if allowance is a verified error bound, score > 1 puts the whole interval outside the band.
-        scores[axis] = max(0, abs(error_xyz_mm[index]) - allowance) / band
+        remaining = max(0, abs(error_xyz_mm[index]) - allowance)
+        scores[axis] = remaining / band
     return scores, None
 
 
 def getAllowedAxes(scores, posture, calibration):
-    """list the axes that are allowed to move, with height first for ties."""
+    """Check height first so it wins ties."""
     enabled = calibration.get("enabled_axes", [])
     permitted = []
     for axis in ("y", "z", "x"):
@@ -67,29 +64,17 @@ def getAllowedAxes(scores, posture, calibration):
 
 
 def chooseAxis(scores, permitted):
-    """pick the highest score and keep the first axis on a tie."""
-    best = None
-    best_score = None
-    for axis in permitted:
-        score = scores[axis]
-        if best is None or score > best_score:
-            best = axis
-            best_score = score
-    if best is None:
-        raise ValueError("max() iterable argument is empty")
-    return best
+    return max(permitted, key=scores.get)
 
 
 def isCandidateValid(target, direction, permitted, device):
-    """input: fixed xyz target, (axis, positive_direction), allowed axes, device state.
-    do: recheck bounds and whether the target remains ahead in the chosen direction.
-    return: true to retain the candidate; false to start qualification again."""
+    """Keep the target only while it is reachable and still ahead."""
     axis, positive = direction
     if axis not in permitted or getTargetBlocker(target, device):
         return False
     index = "xyz".index(axis)
     current = device["screen_xyz_mm"]
-    # a retained full-xyz target must not pull an unselected coordinate back.
+    # Keep the other two axes still.
     if any(target[i] != current[i] for i in range(3) if i != index):
         return False
     remaining = target[index] - current[index]

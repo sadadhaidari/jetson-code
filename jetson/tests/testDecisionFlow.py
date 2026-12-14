@@ -1,12 +1,6 @@
-"""Run with python -B tests/testDecisionFlow.py."""
-
-from pathlib import Path
-import sys
 import unittest
 from math import sin
-
-root = Path(__file__).resolve().parents[2]
-sys.path[:0] = [str(root), str(root / "jetson")]
+from unittest.mock import patch
 
 from decisionFlow import CameraFlow
 from monitorSimulation import MonitorSimulation
@@ -107,7 +101,9 @@ class FlowTests(unittest.TestCase):
         self.assertIsNone(result["target"])
         self.assertIsNone(engine.qualification_started)
 
-    def testCameraCannotUseDemoSettings(self):
+    # Separate test frames even if the machine clock has not advanced.
+    @patch("decisionFlow.monotonic", side_effect=[1.0, 1.1, 1.2, 1.3])
+    def testCameraCannotUseDemoSettings(self, clock):
         flow = CameraFlow()
         data = {"points": {}, "frame": 2, "ageMs": 30, "pairGapMs": None}
         self.assertEqual(flow.update(data)["reason"], "person_not_tracked")
@@ -122,6 +118,20 @@ class FlowTests(unittest.TestCase):
         self.assertEqual(flow.update(data, "adjust")["rgb"]["signal"], "reminder")
         data.update(frame=5, ageMs=530)
         self.assertEqual(flow.update(data)["state"], "hold")
+
+
+    @patch("decisionFlow.monotonic", return_value=2)
+    def testRepeatedCaptureTimeStopsReminder(self, clock):
+        flow = CameraFlow()
+        names = ("nose", "leftEye", "rightEye", "leftShoulder", "rightShoulder")
+        points = {name: {"valid": False} for name in names}
+        report = {"points": points, "frame": 1, "ageMs": 20, "pairGapMs": None}
+        flow.update(report)
+        report["frame"] = 2
+        repeated = flow.update(report, "adjust")
+        self.assertEqual(repeated["reason"], "duplicate_or_out_of_order")
+        self.assertEqual(repeated["rgb"]["signal"], "neutral")
+        self.assertIsNone(repeated["target"])
 
 
 class CameraSimulationTests(unittest.TestCase):

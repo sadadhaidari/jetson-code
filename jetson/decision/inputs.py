@@ -1,11 +1,10 @@
-"""validate packet fields without importing a camera or model."""
+"""Check camera data before using it."""
 
 from copy import deepcopy
 import math
 
 
 def isFiniteNumber(value):
-    """return true for a finite int/float; false for booleans, nan or other values."""
     try:
         return type(value) in (int, float) and math.isfinite(value)
     except OverflowError:
@@ -13,7 +12,6 @@ def isFiniteNumber(value):
 
 
 def isVector(value, length=3):
-    """return true for a list/tuple of the requested number of finite values."""
     if not isinstance(value, (list, tuple)) or len(value) != length:
         return False
     for item in value:
@@ -23,9 +21,7 @@ def isVector(value, length=3):
 
 
 def getFreshnessError(observation, now, max_age_s):
-    """input: normalized observation, current time and allowed age in seconds.
-    check: compare processing and capture age on their declared clocks.
-    return: none when fresh, otherwise a short blocking reason."""
+    """Check both arrival time and capture time for a live frame."""
     if not isFiniteNumber(max_age_s) or max_age_s <= 0:
         return "input_freshness_limit_missing"
     simulated = observation["source_kind"] in ("replay", "software")
@@ -43,15 +39,12 @@ def getFreshnessError(observation, now, max_age_s):
 
 
 def readObservation(packet, received_at, session_id=None):
-    """input: sensing dictionary, local arrival time in seconds, optional stream id.
-    do: check packet structure, normalize names/time units, copy source evidence.
-    return: one observation dictionary; raw contains the unchanged source packet."""
+    """Keep the original packet and convert timestamps to seconds."""
     if not isinstance(packet, dict) or not isFiniteNumber(received_at):
         raise ValueError("Expected an object and a finite local arrival time")
     frame = packet.get("frame")
     if type(frame) is not int or frame < 0:
         raise ValueError("frame must be a nonnegative integer")
-    # use seconds inside the logic; retain the original timestamp in raw.
     timestamp = packet.get("time_s")
     if timestamp is None and isFiniteNumber(packet.get("timestamp_ms")):
         timestamp = packet["timestamp_ms"] / 1000
@@ -78,7 +71,6 @@ def readObservation(packet, received_at, session_id=None):
         "source_kind": packet.get("source_kind", "live"),
         "model_id": packet.get("model_id"),
         "tracking": packet.get("status") == "tracking",
-        # the current producer has no reliable person id. do not invent one.
         "person_id": packet.get("person_id"),
         "identity_confirmed": packet.get("identity_confirmed") is True,
         "coordinate_frame": packet.get("coordinate_frame", "pixels"),
@@ -88,6 +80,5 @@ def readObservation(packet, received_at, session_id=None):
         "camera_pose": deepcopy(packet.get("camera_pose")),
         "landmarks": deepcopy(landmarks),
         "model_advice": packet.get("movement_probability"),
-        # later calculations must not overwrite the evidence from sensing.
         "raw": deepcopy(packet),
     }
