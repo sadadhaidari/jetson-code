@@ -42,7 +42,7 @@ class FlowTests(unittest.TestCase):
             if trace.get("progress") == 1:
                 self.assertEqual(monitor.logic.device["screen_xyz_mm"], trace["target"])
                 self.assertGreaterEqual(trace["seconds"], 3)
-                self.assertEqual(monitor.logic.completed_at, now)
+                self.assertEqual(monitor.logic.lastMoveEndedAt, now)
                 axes.add(trace["axis"])
             else:
                 self.assertEqual(previous, monitor.logic.device["screen_xyz_mm"])
@@ -74,7 +74,7 @@ class FlowTests(unittest.TestCase):
         trace = monitor.update(seatedPose("closer"), 106, 106 / 30)
         self.assertEqual(trace["screen"], [0, 337.5, 60])
         self.assertIsNone(trace["target"])
-        self.assertIsNone(monitor.logic.completed_at)
+        self.assertIsNone(monitor.logic.lastMoveEndedAt)
 
     def testInterruptedPreview(self):
         monitor = MonitorDemo()
@@ -86,7 +86,7 @@ class FlowTests(unittest.TestCase):
         del broken["right_eye"]
         trace = monitor.update(broken, 100, 100 / 30)
         self.assertIsNone(monitor.target)
-        self.assertIsNone(monitor.logic.completed_at)
+        self.assertIsNone(monitor.logic.lastMoveEndedAt)
         self.assertEqual(trace["screen"], before)
 
     def testMissingEyeStopsProposal(self):
@@ -99,7 +99,7 @@ class FlowTests(unittest.TestCase):
         result = demoDecision(engine, points, 101, 101 / 30)
         self.assertEqual(result["reason"], "person_not_tracked")
         self.assertIsNone(result["target"])
-        self.assertIsNone(engine.qualification_started)
+        self.assertIsNone(engine.timerStartedAt)
 
     # Separate test frames even if the machine clock has not advanced.
     @patch("decisionFlow.monotonic", side_effect=[1.0, 1.1, 1.2, 1.3])

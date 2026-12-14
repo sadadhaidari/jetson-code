@@ -4,8 +4,7 @@ from unittest.mock import Mock, patch
 
 import numpy as np
 
-from depth import depthAt
-from depthPosture import DepthPosture, depthLandmarks
+from depth import DepthPosture, depthAt, depthLandmarks
 from hubSession import cameraAnchors
 from tracking import Tracking
 from landmarks import cameraPoints, modelPoints, validDepth
@@ -142,7 +141,7 @@ class TrackingTests(unittest.TestCase):
             return session.status()
 
         frame(0)
-        with patch("depthPosture.monotonic", return_value=0):
+        with patch("depth.monotonic", return_value=0):
             session.apply("reference")
         for i in range(1, 243):
             points[1][1] = 119 if i == 70 else 100
@@ -162,7 +161,7 @@ class TrackingTests(unittest.TestCase):
         session.apply("resume")
         self.assertEqual(frame(247)["posture"], "aligned")
 
-        with patch("depthPosture.monotonic", return_value=247/30):
+        with patch("depth.monotonic", return_value=247/30):
             session.apply("reference")
         for i in range(248, 491):
             points[1][1] = 125 if i % 2 else 100

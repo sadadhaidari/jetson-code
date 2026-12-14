@@ -1,13 +1,13 @@
 """Measure head movement in desk coordinates."""
 
 from math import atan2, degrees, hypot
-from .inputs import isFiniteNumber, isVector
-from headGeometry import midpoint, subtract, dot
+
+from landmarks import dot, isFiniteNumber, isVector, midpoint, subtract
 
 
-def shoulderDirections(points, forward_sign):
+def shoulderDirections(points, forwardSign):
     """Find the horizontal right and forward directions at the desk."""
-    if type(forward_sign) not in (int, float) or forward_sign not in (-1, 1):
+    if type(forwardSign) not in (int, float) or forwardSign not in (-1, 1):
         return None
     if not all(isVector(points.get(n)) for n in ("left_shoulder", "right_shoulder")):
         return None
@@ -16,11 +16,11 @@ def shoulderDirections(points, forward_sign):
     if length < 1e-9:  # numerical zero, not a camera-accuracy threshold.
         return None
     right = [across[0] / length, 0, across[2] / length]
-    forward = [-forward_sign * right[2], 0, forward_sign * right[0]]
+    forward = [-forwardSign * right[2], 0, forwardSign * right[0]]
     return right, forward
 
 
-def measurePosture(points, forward_sign):
+def measurePosture(points, forwardSign):
     """Measure the head relative to the shoulders in desk coordinates."""
     names = (
         "head_forward_mm",
@@ -38,7 +38,7 @@ def measurePosture(points, forward_sign):
             head = midpoint(points["left_eye"], points["right_eye"])
     if all(isVector(points.get(n)) for n in ("left_shoulder", "right_shoulder")):
         shoulders = midpoint(points["left_shoulder"], points["right_shoulder"])
-    axes = shoulderDirections(points, forward_sign)
+    axes = shoulderDirections(points, forwardSign)
     if head is not None and shoulders is not None:
         relative = subtract(head, shoulders)
         values["head_height_mm"] = relative[1]

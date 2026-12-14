@@ -1,6 +1,6 @@
 # Jetson
 
-[hubSession.py](hubSession.py) runs YOLO once per frame. [tracking.py](tracking.py) sends the same [five landmarks](landmarks.py) to the posture checks, movement model and desktop.
+Start at [hubSession.py](hubSession.py). It runs YOLO once per frame. [Follow a frame through the Python files](FILES.md).
 
 | Task | Python file | Output |
 | --- | --- | --- |

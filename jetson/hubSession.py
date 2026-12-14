@@ -27,10 +27,11 @@ def postureReadings(assessment):
         "shoulder_tilt_deg": "shoulders",
     }
     readings = {"cause": names.get(result["reason"]), "scores": {}, "dwellSeconds": assessment.dwellSeconds}
-    readings["timers"] = {
-        names[key]: assessment.lastAt - assessment.alertStarts.get(key, assessment.lastAt)
-        for key in assessment.timers if key in names
-    }
+    readings["timers"] = {}
+    for metric in assessment.timers:
+        if metric in names:
+            started = assessment.alertStarts.get(metric, assessment.lastAt)
+            readings["timers"][names[metric]] = assessment.lastAt - started
     started = assessment.timers.get(result["reason"])
     if started is not None:
         readings["heldSeconds"] = round(assessment.lastAt - started, 2)
@@ -149,12 +150,17 @@ def cameraStatus(session, depthSession=None):
     status = session.status()
     status["depthScored"] = False
     # An unsuccessful rescan can leave an older depth reference in memory.
-    if (depthSession and status["readings"] and session.referenceScan is not None
-            and session.referenceScan == depthSession.referenceScan):
-        depth = depthSession.status()
-        if depth["readings"]:
-            # Use one complete set of scores. Never substitute image units for millimeters.
-            status.update(posture=depth["posture"], readings=depth["readings"], depthScored=True)
+    if not depthSession or not status["readings"]:
+        return status
+    if session.referenceScan is None or session.referenceScan != depthSession.referenceScan:
+        return status
+
+    depth = depthSession.status()
+    if depth["readings"]:
+        # Keep image measurements and millimeters separate.
+        status["posture"] = depth["posture"]
+        status["readings"] = depth["readings"]
+        status["depthScored"] = True
     return status
 
 
@@ -211,7 +217,7 @@ def previewFrame(image, session, depthSession, anchors, report, flow, monitor):
 
 
 def streamCamera(send, actions, closed, heartbeat, webcam=False):
-    from depthPosture import DepthPosture
+    from depth import DepthPosture
     from runPose import findPose, loadPose
     from tracking import Tracking
     from webcam import WebcamPosture, openWebcam, webcamFrames
@@ -272,6 +278,17 @@ def streamCamera(send, actions, closed, heartbeat, webcam=False):
                 send(preview)
 
 
+def useWebcam(arguments):
+    """In automatic mode, use the USB webcam when no OAK-D is available."""
+    if "--auto" not in arguments:
+        return "--webcam" in arguments
+    try:
+        from depthai import Device
+        return not Device.getAllAvailableDevices()
+    except (ImportError, RuntimeError):
+        return True
+
+
 def main():
     protocol = sys.stdout
 
@@ -284,14 +301,7 @@ def main():
     Thread(target=readActions, args=(sys.stdin, actions, closed, heartbeat), daemon=True).start()
     try:
         with redirect_stdout(sys.stderr):
-            webcam = "--webcam" in sys.argv
-            if "--auto" in sys.argv:
-                try:
-                    from depthai import Device
-                    webcam = not Device.getAllAvailableDevices()
-                except (ImportError, RuntimeError):
-                    webcam = True
-            streamCamera(send, actions, closed, heartbeat, webcam)
+            streamCamera(send, actions, closed, heartbeat, useWebcam(sys.argv))
     except (ImportError, RuntimeError, ValueError) as error:
         if not closed.is_set():
             send({"state": "failed", "message": str(error)})

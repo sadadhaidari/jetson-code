@@ -2,12 +2,50 @@ from copy import deepcopy
 from tempfile import TemporaryDirectory
 import unittest
 
+from decision.calibration import ProfileStore, validateCalibration
+from decision.coordinates import cameraToDesk, projectPixelToCamera
 from decision.example import CALIBRATION, DEVICE, makeExamplePacket, runExample
 from decision.logic import DecisionLogic
-from decision.profiles import ProfileStore
+from decision.reminders import lightbar
 
 
 class LogicTests(unittest.TestCase):
+    def testPixelToDesk(self):
+        camera = {"image_size": [640, 480], "undistorted": True,
+                  "fx": 600, "fy": 600, "cx": 320, "cy": 240}
+        pixel = {"x_pixel": 350, "y_pixel": 180, "depth_mm": 600}
+        point = projectPixelToCamera(pixel, camera, 0, [640, 480])
+        self.assertEqual(point, [30, -60, 600])
+        pose = {"rotation": [[0, -1, 0], [1, 0, 0], [0, 0, 1]],
+                "translation_mm": [100, 200, 300]}
+        self.assertEqual(cameraToDesk(point, pose), [160, 230, 900])
+
+        pose["rotation"][2][2] = -1
+        with self.assertRaises(ValueError):
+            cameraToDesk(point, pose)
+
+    def testScreenOutsideTravelLimitsHolds(self):
+        logic = DecisionLogic(CALIBRATION, DEVICE)
+        logic.device["screen_xyz_mm"][2] = 111  # Depth travel ends at 110 mm.
+        logic.command("start")
+        output = logic.processFrame(makeExamplePacket(1, 1), now=1)
+        self.assertEqual(output["decision"]["reason"], "current_position_outside_limits:z")
+        self.assertIsNone(output["motors"]["target_xyz_mm"])
+
+    def testForwardLeanAllowsHeightOnly(self):
+        logic = DecisionLogic(CALIBRATION, DEVICE)
+        logic.command("start")
+        for frame in range(13):
+            now = frame / 4
+            packet = makeExamplePacket(frame, now)
+            for name in ("nose", "left_eye", "right_eye"):
+                packet["landmarks"][name]["xyz_mm"][2] -= 140
+            output = logic.processFrame(packet, now)
+        scores = output["calculations"]["axis_scores"]
+        self.assertGreater(scores["z"], scores["y"])
+        self.assertEqual(output["motors"]["axis"], "y")
+        self.assertEqual(output["motors"]["target_xyz_mm"], [0, 350, 100])
+
     def testMissingHeadFrameBlocksMove(self):
         logic = DecisionLogic(CALIBRATION, DEVICE)
         logic.command("start")
@@ -30,8 +68,6 @@ class LogicTests(unittest.TestCase):
         )
 
     def testEyesRequired(self):
-        from decision.calibration import validateCalibration
-
         with self.assertRaisesRegex(ValueError, "eye_midpoint"):
             validateCalibration({**CALIBRATION, "reference_method": "ear_midpoint"})
         for name in ("nose", "left_eye", "right_eye", "left_shoulder", "right_shoulder"):
@@ -85,3 +121,25 @@ class LogicTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 profiles.save("example", invalid)
             self.assertEqual(profiles.load(CALIBRATION["person_id"]), CALIBRATION)
+
+
+class LightbarTests(unittest.TestCase):
+    def testWhiteDuringNormalTrackingAndShortWaits(self):
+        for state in ("hold", "qualifying", "cooldown"):
+            rgb = lightbar(state, "within_band_or_axis_not_permitted", [], "checking")
+            self.assertEqual(rgb["color_rgb"], [255, 247, 232])
+            self.assertEqual(rgb["pattern"], "steady")
+
+    def testOnlySustainedPostureRemindersOverrideMovement(self):
+        for events, posture, color in [
+            ([], "aligned", "move"),
+            (["alignment_reminder"], "aligned", "move"),
+            (["posture_reminder"], "checking", "reminder"),
+            ([], "adjust", "reminder"),
+        ]:
+            self.assertEqual(lightbar("candidate_ready", "qualified_y_correction",
+                                      events, posture)["signal"], color)
+
+    def testLostInputClearsReminder(self):
+        rgb = lightbar("hold", "person_not_tracked", ["posture_reminder"], "adjust")
+        self.assertEqual(rgb["signal"], "neutral")

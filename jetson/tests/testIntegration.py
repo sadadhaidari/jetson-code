@@ -3,7 +3,7 @@ from unittest.mock import MagicMock, patch
 
 import numpy as np
 
-from depthPosture import DepthPosture
+from depth import DepthPosture
 from movement import Movement, MovementWindow, threadingInput
 from tracking import Tracking
 
@@ -72,7 +72,7 @@ class IntegrationTests(unittest.TestCase):
         self.assertEqual(report["window"], 0)
 
     def testReplacementDepthLookup(self):
-        with patch("depthPosture.depthAt", return_value=640) as lookup:
+        with patch("depth.depthAt", return_value=640) as lookup:
             report = self.frame(1)
         lookup.assert_any_call(self.depth, .5, .4375)
         self.assertEqual(report["points"]["nose"]["depthMm"], 640)

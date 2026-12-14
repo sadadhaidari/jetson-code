@@ -2,9 +2,12 @@
 
 from copy import deepcopy
 from statistics import median
-from landmarks import landmarkIndices, validDepth
-from decision.inputs import isFiniteNumber, isVector
-from headGeometry import (
+
+from landmarks import (
+    landmarkIndices,
+    validDepth,
+    isFiniteNumber,
+    isVector,
     subtract,
     dot,
     vectorLength,
@@ -65,25 +68,29 @@ class PostureAssessment:
         }
 
     def buildMeasurements(self, values):
-        result = {}
-        reference = self.reference["values"] if self.reference else {}
-        for name, band in postureBands.items():
-            value, base = values.get(name), reference.get(name)
-            change = value - base if value is not None and base is not None else None
-            if change is not None and name.endswith("_deg") and not -180 <= change < 180:
-                change = (change + 180) % 360 - 180
-            result[name] = {
+        measurements = {}
+        saved = self.reference["values"] if self.reference else {}
+        for name, limit in postureBands.items():
+            value = values.get(name)
+            baseline = saved.get(name)
+            change = None
+            if value is not None and baseline is not None:
+                change = value - baseline
+                if name.endswith("_deg") and abs(change) > 180:
+                    change = (change + 180) % 360 - 180
+
+            missingReference = self.reference and baseline is None
+            available = value is not None and not missingReference
+            measurements[name] = {
                 "value": value,
-                "reference": base,
+                "reference": baseline,
                 "change": change,
-                "enter": band,
-                "exit": band * 0.6,
+                "enter": limit,
+                "exit": limit * 0.6,
                 "units": "ratio" if name.endswith("ratio") else "degrees",
-                "status": "available"
-                if value is not None and (not self.reference or base is not None)
-                else "unavailable",
+                "status": "available" if available else "unavailable",
             }
-        return result
+        return measurements
 
     def startReference(self, confirmations):
         if (
@@ -106,7 +113,7 @@ class PostureAssessment:
         self.timers.clear()
         self.alertStarts.clear()
         if self.capture is not None:
-            self.capture = []
+            self.capture.clear()
         self.result = self.buildResult("unavailable", reason)
         return deepcopy(self.result)
 
@@ -118,35 +125,37 @@ class PostureAssessment:
     def assessFrame(self, view, now, mode="depth", upCamera=None):
         if mode not in ("depth", "model_estimate") or not isFiniteNumber(now):
             return self.markUnavailable("landmark_geometry_changed")
-        identity = (view.get("source_session_id"), view.get("source_kind"), mode)
+        session = view.get("source_session_id")
         frame = view.get("source_frame")
-        if (
-            not isinstance(frame, int)
-            or isinstance(frame, bool)
-            or frame < 0
-            or not identity[0]
-        ):
+        if not session or type(frame) is not int or frame < 0:
             return self.markUnavailable("landmark_geometry_changed")
-        if identity != self.stream or (
-            self.lastFrame is not None and frame < self.lastFrame
-        ):
-            self.reference, self.capture, self.up = None, None, None
+
+        stream = (session, view.get("source_kind"), mode)
+        restarted = self.lastFrame is not None and frame < self.lastFrame
+        if stream != self.stream or restarted:
+            self.reference = None
+            self.capture = None
+            self.up = None
+            self.lastFrame = None
+            self.lastAt = None
             self.timers.clear()
             self.alertStarts.clear()
-            self.lastFrame = self.lastAt = None
-        self.stream, self.mode = identity, mode
-        if self.lastFrame == frame:
+
+        self.stream = stream
+        self.mode = mode
+        if frame == self.lastFrame:
             return self.snapshot(now)
-        if self.lastAt is not None and (
-            now < self.lastAt or now - self.lastAt > 0.5
-        ):
+        if self.lastAt is not None and not 0 <= now - self.lastAt <= 0.5:
+            # A gap interrupts the scan. Keep a finished reference unless the clock restarted.
             self.timers.clear()
             self.alertStarts.clear()
             if self.capture is not None:
-                self.capture = []
+                self.capture.clear()
             if now < self.lastAt:
                 self.reference = None
-        self.lastFrame, self.lastAt = frame, now
+        self.lastFrame = frame
+        self.lastAt = now
+
         if view.get("status") != "tracking" or not isinstance(view.get("points"), dict):
             return self.markUnavailable("tracking_lost")
         age = view.get("capture_age_ms")
@@ -186,12 +195,14 @@ class PostureAssessment:
             self.up = list(upCamera)
         up = self.up or [0, -1, 0]
         try:
-            line = subtract(points["right_shoulder"], points["left_shoulder"])
-            width = vectorLength(line)
-            sign = self.reference["sign"] if self.reference else self.forwardSign(points, line, up)
-            values = self.measure(
-                points, up, self.reference["width"] if self.reference else width, sign
-            )
+            shoulders = subtract(points["right_shoulder"], points["left_shoulder"])
+            width = vectorLength(shoulders)
+            if self.reference:
+                sign = self.reference["sign"]
+                width = self.reference["width"]
+            else:
+                sign = self.forwardSign(points, shoulders, up)
+            values = self.measure(points, up, width, sign)
         except (KeyError, TypeError, ValueError, OverflowError):
             return self.markUnavailable("landmark_geometry_changed")
         self.lastView = view
@@ -217,75 +228,94 @@ class PostureAssessment:
         if not all(name in values for name in self.postureChecks):
             self.markUnavailable("landmark_geometry_changed")
             return False
-        self.capture.append((now, points, width, sign))
-        progress = min(1, (now - self.capture[0][0]) / self.referenceSeconds)
+        self.capture.append({"time": now, "points": points, "width": width, "sign": sign})
+        elapsed = now - self.capture[0]["time"]
+        progress = min(1, elapsed / self.referenceSeconds)
         if progress < 1 or len(self.capture) < self.minFrames:
             self.result = self.buildResult(
-                "calibrating",
-                "collecting_reference",
-                self.buildMeasurements(values),
-                progress,
+                "calibrating", "collecting_reference", self.buildMeasurements(values), progress
             )
             return False
-        savedWidth = median(row[2] for row in self.capture)
-        savedSign = self.capture[0][3]
-        try:
-            rows = [
-                self.measure(row[1], up, savedWidth, savedSign)
-                for row in self.capture
-            ]
-        except ValueError:
-            rows = []
+
+        frames = self.capture
         self.capture = None
-        if not rows:
+        savedWidth = median(frame["width"] for frame in frames)
+        savedSign = frames[0]["sign"]
+        try:
+            reference = self.stableReadings(frames, up, savedWidth, savedSign)
+        except ValueError:
+            reference = None
+        if reference is None:
             self.result = self.buildResult("uncalibrated", "reference_unstable")
             return False
-        center = {name: median(row[name] for row in rows) for name in rows[0]}
-        for name in center:
-            changes = [abs(row[name] - center[name]) for row in rows]
-            # A single noisy landmark should not reject eight seconds of steady frames.
-            outside = sum(change > postureBands[name] for change in changes)
-            if median(changes) > postureBands[name] / 4 or outside > len(changes) * self.maxOutlierFraction:
-                self.result = self.buildResult("uncalibrated", "reference_unstable")
-                return False
         self.reference = {
             "width": savedWidth,
             "torso_frame": False,
             "sign": savedSign,
-            "values": center,
+            "values": reference,
         }
         return True
 
+    def stableReadings(self, frames, up, width, sign):
+        """Keep a steady scan even if a few landmarks jump."""
+        readings = []
+        for frame in frames:
+            readings.append(self.measure(frame["points"], up, width, sign))
+
+        reference = {}
+        for name in readings[0]:
+            limit = postureBands[name]
+            center = median(row[name] for row in readings)
+            changes = [abs(row[name] - center) for row in readings]
+            if median(changes) > limit / 4:
+                return None
+            outliers = sum(change > limit for change in changes)
+            if outliers > len(changes) * self.maxOutlierFraction:
+                return None
+            reference[name] = center
+        return reference
+
     def compareReference(self, values, now):
-        """Track posture and alert time separately."""
+        """Grade each measurement and show the first sustained problem."""
         measurements = self.buildMeasurements(values)
         for name in self.postureChecks:
-            metric = measurements[name]
-            change = metric["change"]
-            if not isFiniteNumber(change):
+            reading = measurements[name]
+            if not isFiniteNumber(reading["change"]):
                 return self.markUnavailable("landmark_geometry_changed")
-            metric["score"] = abs(change) / metric["enter"]
-            # An alert needs continuous time over the full limit.
-            if abs(change) > metric["enter"] + 1e-12:
-                self.alertStarts.setdefault(name, now)
-            else:
-                self.alertStarts.pop(name, None)
-            limit = metric["exit"] if name in self.timers else metric["enter"]
-            if abs(change) > limit + 1e-12:
-                started = self.timers.setdefault(name, now)
-                metric["grade"] = "Bad" if now - started >= self.dwellSeconds else "Checking"
-            else:
-                self.timers.pop(name, None)
-                metric["grade"] = "Good"
-        sustained = [k for k, t in self.timers.items() if now - t >= self.dwellSeconds]
-        if sustained:
-            state = "adjust"
-            reason = sustained[0]
-        elif self.timers:
-            state = "checking"
-            reason = next(iter(self.timers))
-        else:
-            state = "aligned"
-            reason = "within_reference"
+            self.gradeReading(name, reading, now)
+
+        state = "aligned"
+        reason = "within_reference"
+        for name, started in self.timers.items():
+            if now - started >= self.dwellSeconds:
+                state = "adjust"
+                reason = name
+                break
+            if state == "aligned":
+                state = "checking"
+                reason = name
         self.result = self.buildResult(state, reason, measurements)
         return deepcopy(self.result)
+
+    def gradeReading(self, name, reading, now):
+        change = abs(reading["change"])
+        limit = reading["enter"]
+        reading["score"] = change / limit
+
+        # The reminder needs continuous time over the full limit.
+        if change > limit + 1e-12:
+            self.alertStarts.setdefault(name, now)
+        else:
+            self.alertStarts.pop(name, None)
+
+        # Use a lower reset limit so the grade stays steady near the boundary.
+        if name in self.timers:
+            limit = reading["exit"]
+        if change <= limit + 1e-12:
+            self.timers.pop(name, None)
+            reading["grade"] = "Good"
+            return
+
+        started = self.timers.setdefault(name, now)
+        elapsed = now - started
+        reading["grade"] = "Bad" if elapsed >= self.dwellSeconds else "Checking"

@@ -68,29 +68,17 @@ class Tracking:
         if self.webcam:
             ageMs = inferenceMs
         fresh = ageMs is not None and 0 <= ageMs <= 500 and 0 <= inferenceMs <= 500
-        paired = not self.webcam and fresh and gapMs is not None and 0 <= gapMs <= maxPairGapMs
+        depthOnTime = gapMs is not None and 0 <= gapMs <= maxPairGapMs
+        paired = not self.webcam and fresh and depthOnTime
         points = cameraPoints(result, posture, paired) if fresh else {}
-        good = all(key in points and (self.webcam or points[key]["valid"]) for key in modelPoints)
-        if self.start is None:
-            self.start = now
-        else:
-            self.frames += 1
-            self.tracked += int(good)
-            elapsed = now - self.start
-            if elapsed >= 1:
-                self.rates = {"fps": round(self.frames / elapsed, 1), "trackedFps": round(self.tracked / elapsed, 1)}
-                self.start = now
-                self.frames = self.tracked = 0
 
-        score = None
-        count = 0
-        if self.movement:
-            try:
-                score = self.movement.update(frame, timestamp, points)
-                count = len(self.movement.window.rows)
-            except Exception as error:
-                print("Movement estimate stopped:", error)
-                self.movement = None
+        self.updateFrameRate(points, now)
+        score = self.scoreMovement(frame, timestamp, points)
+        count = len(self.movement.window.rows) if self.movement else 0
+        distance = None
+        if points:
+            distance = eyeDistance(points, result.orig_shape, self.intrinsics, paired)
+
         return {
             **self.rates,
             "frame": frame,
@@ -101,8 +89,45 @@ class Tracking:
             "ageMs": ageMs,
             "paired": paired,
             "points": points,
-            "distance": eyeDistance(points, result.orig_shape, self.intrinsics, paired) if points else None,
+            "distance": distance,
             "window": count,
             "modelLoaded": self.movement is not None,
             "advice": score,
         }
+
+    def updateFrameRate(self, points, now):
+        if self.start is None:
+            self.start = now
+            return
+
+        self.frames += 1
+        if self.hasAllFivePoints(points):
+            self.tracked += 1
+        elapsed = now - self.start
+        if elapsed >= 1:
+            self.rates = {
+                "fps": round(self.frames / elapsed, 1),
+                "trackedFps": round(self.tracked / elapsed, 1),
+            }
+            self.start = now
+            self.frames = 0
+            self.tracked = 0
+
+    def hasAllFivePoints(self, points):
+        for name in modelPoints:
+            if name not in points:
+                return False
+            if not self.webcam and not points[name]["valid"]:
+                return False
+        return True
+
+    def scoreMovement(self, frame, timestamp, points):
+        if self.movement is None:
+            return None
+        try:
+            return self.movement.update(frame, timestamp, points)
+        except Exception as error:
+            # Keep the camera running if the optional model fails.
+            print("Movement estimate stopped:", error)
+            self.movement = None
+            return None

@@ -5,7 +5,7 @@ from math import atan2, degrees, hypot, radians, tan
 from pathlib import Path
 from time import monotonic
 
-from depthPosture import DepthPosture
+from depth import DepthPosture
 from landmarks import imageLandmarks
 from postureAssessment import PostureAssessment
 

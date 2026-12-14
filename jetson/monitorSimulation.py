@@ -6,10 +6,10 @@ from statistics import median
 
 from decision.example import CALIBRATION, DEVICE, makeExamplePacket
 from decision.logic import DecisionLogic
-from decision.posture import measurePosture, midpoint
+from decision.posture import measurePosture
 from decision.ergonomics import checkScreenPlacement
 from decisionFlow import decisionTrace
-from landmarks import cameraLabel, landmarkIndices
+from landmarks import cameraLabel, landmarkIndices, midpoint
 
 
 # Half the active height of a 27-inch, 16:9 panel, in millimeters.
@@ -24,8 +24,12 @@ def trimmedMean(values):
 
 
 def filteredPose(samples, center=median):
-    return {name: [center(values) for values in zip(*(s[name] for s in samples))]
-            for name in landmarkIndices}
+    """Smooth each coordinate of each landmark across the recent frames."""
+    pose = {}
+    for name in landmarkIndices:
+        positions = [sample[name] for sample in samples]
+        pose[name] = [center(axis) for axis in zip(*positions)]
+    return pose
 
 
 def cameraPose(report, shape, stereo):
@@ -43,8 +47,8 @@ def cameraPose(report, shape, stereo):
     height, width = shape[:2]
     pose = {}
     for name in landmarkIndices:
-        p = points[cameraLabel(name)]
-        pose[name] = [(p["x"] - .5) * width, (p["y"] - .5) * height]
+        point = points[cameraLabel(name)]
+        pose[name] = [(point["x"] - 0.5) * width, (point["y"] - 0.5) * height]
     return pose
 
 
@@ -116,7 +120,7 @@ class VirtualScreen:
         device = dict(self.logic.device, screen_xyz_mm=self.position, screen_top_xyz_mm=self.topEdge())
         trace["placement"] = checkScreenPlacement(trace["viewing"], device, trace["bands"]["x"])["checks"]
         if progress == 1:
-            self.logic.completed_at = now
+            self.logic.lastMoveEndedAt = now
             self.cancel()
         return trace
 
@@ -156,7 +160,9 @@ class MonitorSimulation:
             x, y = midpoint(self.reference["left_eye"], self.reference["right_eye"])
             self.imageOrigin = [.5 + x / shape[1], .5 + y / shape[0]]
         self.distance = median(self.distances) if self.distances else 650
-        reference = self.reference if self.stereo else estimatePose(self.reference, self.reference, self.distance)
+        reference = self.reference
+        if not self.stereo:
+            reference = estimatePose(self.reference, self.reference, self.distance)
         if not reference:
             return
         logic = DecisionLogic(CALIBRATION, DEVICE)
@@ -173,30 +179,29 @@ class MonitorSimulation:
         logic.command("start")
 
     def deskPose(self, pose):
-        # The webcam stays fixed. Anchor the scan's eye midpoint to the
-        # screen's initial viewing position in the example desk coordinates.
+        """Place the saved eye position at the starting point of the virtual desk."""
         settings = self.screen.logic.calibration
-        center = [a + b - c for a, b, c in zip(self.home, settings["viewing_offset_mm"], settings["head_offset_mm"])]
-        x0, y0, z0 = self.origin
-        return {name: [center[0] + x0 - x, center[1] + y0 - y, center[2] + z - z0]
-                for name, (x, y, z) in pose.items()}
+        viewingOffset = settings["viewing_offset_mm"]
+        headOffset = settings["head_offset_mm"]
+        center = []
+        for axis in range(3):
+            center.append(self.home[axis] + viewingOffset[axis] - headOffset[axis])
+
+        # Camera right and down point opposite to desk right and up.
+        originX, originY, originZ = self.origin
+        deskPoints = {}
+        for name, (x, y, z) in pose.items():
+            deskPoints[name] = [
+                center[0] + originX - x,
+                center[1] + originY - y,
+                center[2] + z - originZ,
+            ]
+        return deskPoints
 
     def update(self, report, shape, status, scan, now, scanFrames=0):
+        """Use the finished scan to preview the move chosen for this frame."""
         if status["capturing"]:
-            # The posture scan starts over on tracking loss or a frame gap.
-            if scanFrames <= 1:
-                self.pause()
-            if not scanFrames:
-                return None
-            image = cameraPose(report, shape, False)
-            depth = cameraPose(report, shape, True)
-            if image:
-                self.images.append(image)
-                if report["distance"]["imageMm"]:
-                    self.distances.append(report["distance"]["imageMm"])
-            if depth:
-                self.depths.append(depth)
-                self.depthOrigins.append(imageMidpoint(report))
+            self.collectReference(report, shape, scanFrames)
             return None
         if not status["hasReference"]:
             return None
@@ -206,35 +211,79 @@ class MonitorSimulation:
             return None
 
         captured = now - report["ageMs"] / 1000
-        packet = makeExamplePacket(report["frame"], captured)
-        pose = None if status["posture"] == "unavailable" else cameraPose(report, shape, self.stereo)
-        previous = self.screen.logic.previous
-        if previous and (captured - previous[3] > .5 or captured <= previous[3] or report["frame"] <= previous[2]):
-            self.pause()
-        imageEyes = None
-        if pose:
-            self.recent.append((captured, pose))
-            # Retain five frames at low frame rates. At 30 fps a five-frame
-            # filter covers only 0.13 seconds, so use a longer webcam window.
-            window = 0 if self.stereo else .4
-            while len(self.recent) > 5 and captured - self.recent[0][0] > window:
-                self.recent.popleft()
-            pose = filteredPose([sample for _, sample in self.recent], median if self.stereo else trimmedMean)
-            if self.stereo:
-                imageEyes = imageMidpoint(report)
-            else:
-                x, y = midpoint(pose["left_eye"], pose["right_eye"])
-                imageEyes = [.5 + x / shape[1], .5 + y / shape[0]]
-                pose = estimatePose(pose, self.reference, self.distance)
-        if pose:
-            points = self.deskPose(pose)
-            packet["landmarks"] = {name: {"xyz_mm": xyz, "valid": True,
-                                         "visibility": report["points"][cameraLabel(name)]["confidence"]}
-                                   for name, xyz in points.items()}
-        else:
-            self.recent.clear()
-            packet.update(status="lost", landmarks={})
+        self.checkFrameOrder(report["frame"], captured)
+        pose, eyes = self.currentPose(report, shape, status, captured)
+        packet = self.deskFrame(report, captured, pose)
         trace = decisionTrace(self.screen.logic, packet, now, status["posture"])
-        trace.update(home=self.home, imageOrigin=self.imageOrigin, imageEyes=imageEyes if pose else None,
-                     basis="stereo" if self.stereo else "image")
+        trace["home"] = self.home
+        trace["imageOrigin"] = self.imageOrigin
+        trace["imageEyes"] = eyes
+        trace["basis"] = "stereo" if self.stereo else "image"
         return self.screen.advance(trace, captured)
+
+    def collectReference(self, report, shape, scanFrames):
+        # Start over when the posture scan restarts.
+        if scanFrames <= 1:
+            self.pause()
+        if not scanFrames:
+            return
+        image = cameraPose(report, shape, stereo=False)
+        if image:
+            self.images.append(image)
+            distance = report["distance"]["imageMm"]
+            if distance:
+                self.distances.append(distance)
+
+        depth = cameraPose(report, shape, stereo=True)
+        if depth:
+            self.depths.append(depth)
+            self.depthOrigins.append(imageMidpoint(report))
+
+    def checkFrameOrder(self, frame, captured):
+        previous = self.screen.logic.previous
+        if previous is None:
+            return
+        _, _, lastFrame, lastTime = previous
+        if frame <= lastFrame or not 0 < captured - lastTime <= 0.5:
+            self.pause()
+
+    def currentPose(self, report, shape, status, captured):
+        if status["posture"] == "unavailable":
+            return None, None
+        pose = cameraPose(report, shape, self.stereo)
+        if not pose:
+            return None, None
+
+        # Keep five frames at low frame rates and 0.4 seconds of webcam movement.
+        self.recent.append((captured, pose))
+        window = 0 if self.stereo else 0.4
+        while len(self.recent) > 5 and captured - self.recent[0][0] > window:
+            self.recent.popleft()
+        samples = [sample for _, sample in self.recent]
+        if self.stereo:
+            return filteredPose(samples), imageMidpoint(report)
+
+        image = filteredPose(samples, trimmedMean)
+        estimate = estimatePose(image, self.reference, self.distance)
+        if not estimate:
+            return None, None
+        x, y = midpoint(image["left_eye"], image["right_eye"])
+        eyes = [0.5 + x / shape[1], 0.5 + y / shape[0]]
+        return estimate, eyes
+
+    def deskFrame(self, report, captured, pose):
+        packet = makeExamplePacket(report["frame"], captured)
+        packet["landmarks"] = {}
+        if not pose:
+            self.recent.clear()
+            packet["status"] = "lost"
+            return packet
+
+        for name, position in self.deskPose(pose).items():
+            point = report["points"][cameraLabel(name)]
+            packet["landmarks"][name] = {
+                "xyz_mm": position,
+                "valid": True,
+                "visibility": point["confidence"],
+            }
+        return packet

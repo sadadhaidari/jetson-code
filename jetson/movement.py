@@ -12,8 +12,11 @@ def movementRows(points):
     """One row per point in the order expected by the movement model."""
     if not all(points.get(name, {}).get("valid") for name in modelPoints):
         return None
-    rows = np.array([[points[name][key] for key in ("x", "y", "depthMm", "confidence")]
-                     for name in modelPoints], dtype=np.float32)
+    rows = []
+    for name in modelPoints:
+        point = points[name]
+        rows.append([point["x"], point["y"], point["depthMm"], point["confidence"]])
+    rows = np.asarray(rows, dtype=np.float32)
     if not np.isfinite(rows).all() or (rows[:, 2] <= 0).any():
         return None
     return rows
@@ -49,27 +52,45 @@ class MovementWindow:
         self.count = 0
 
     def add(self, frame, timestamp, points):
-        if self.lastFrame is not None and (frame != self.lastFrame + 1
-                or not 0 < timestamp - self.times[-1] <= 0.1):
-            self.reset()
+        """Build two seconds of consecutive frames for Calum's model."""
+        if self.lastFrame is not None:
+            gapSeconds = timestamp - self.times[-1]
+            if frame != self.lastFrame + 1 or not 0 < gapSeconds <= 0.1:
+                self.reset()
+
         values = movementRows(points)
         if values is None or not np.isfinite(timestamp):
             self.reset()
             return None
+
+        # The first three points are the nose and both eyes.
         face = values[:3, :3]
-        short = face - self.history[-1] if self.history else np.zeros_like(face)
-        medium = face - self.history[0] if len(self.history) == 15 else np.zeros_like(face)
+        sinceLastFrame = np.zeros_like(face)
+        sinceFifteenFramesAgo = np.zeros_like(face)
+        if self.history:
+            sinceLastFrame = face - self.history[-1]
+        if len(self.history) == 15:
+            sinceFifteenFramesAgo = face - self.history[0]
         self.history.append(face)
-        changes = np.concatenate([short.ravel(), medium.ravel()])
-        self.rows.append(np.concatenate([values.ravel(), (changes - self.mean) / self.std]))
+
+        # Each row has 20 point values and 18 changes in position.
+        changes = np.concatenate([sinceLastFrame.ravel(), sinceFifteenFramesAgo.ravel()])
+        normalized = (changes - self.mean) / self.std
+        self.rows.append(np.concatenate([values.ravel(), normalized]))
         self.times.append(timestamp)
         self.lastFrame = frame
         self.count += 1
-        if len(self.rows) < 60 or self.count % 5:
+
+        if not self.timeToScore():
             return None
-        if not 1.85 <= timestamp - self.times[0] <= 2.1:
+        duration = timestamp - self.times[0]
+        if not 1.85 <= duration <= 2.1:
             return None
         return np.stack(self.rows)[None, :, :]
+
+    def timeToScore(self):
+        """Score every fifth frame once all 60 rows are ready."""
+        return len(self.rows) == 60 and self.count % 5 == 0
 
 
 class Movement:
@@ -86,7 +107,7 @@ class Movement:
 
     def update(self, frame, timestamp, points):
         batch = self.window.add(frame, timestamp, points)
-        if len(self.window.rows) < 60 or self.window.count % 5 == 0:
+        if len(self.window.rows) < 60 or self.window.timeToScore():
             self.score = None
         if batch is not None:
             value = self.predict(batch)

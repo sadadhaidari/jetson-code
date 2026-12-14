@@ -78,7 +78,7 @@ def showPreview(frames, title, drawFrame, onKey=None):
 
 
 def showOak(withDepth):
-    from depthPosture import DepthPosture
+    from depth import DepthPosture
     from oakCamera import captureAgeMs, depthMatches, oakPackets, openOakQueue
 
     with openOakQueue(withDepth) as (cameraQueue, intrinsics):

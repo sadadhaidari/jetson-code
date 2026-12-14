@@ -3,7 +3,7 @@ import math
 import unittest
 
 from postureAssessment import PostureAssessment
-from headGeometry import measureHeadFeatures
+from landmarks import measureHeadFeatures
 
 
 def view(frame=1):

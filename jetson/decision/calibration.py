@@ -1,11 +1,14 @@
-"""Check a proposed calibration before it replaces the saved one."""
+"""Check the desk setup and save a calibration for each person."""
 
-from .inputs import isFiniteNumber, isVector
+import json
 from copy import deepcopy
+from math import hypot, isclose
+from pathlib import Path
 from uuid import uuid4
-from math import atan2, degrees, hypot, isclose, sqrt
-from .ergonomics import checkScreenPlacement, hasValidViewingSettings
-from .posture import measurePosture, shoulderDirections, dot, subtract
+
+from landmarks import dot, isFiniteNumber, isVector, subtract
+from .ergonomics import checkScreenPlacement, hasValidViewingSettings, viewingAngle
+from .posture import measurePosture, shoulderDirections
 
 
 def validateCalibration(calibration):
@@ -83,9 +86,7 @@ def validateCalibration(calibration):
             raise ValueError(
                 "Saved viewing offset must be finite and in front of the user"
             )
-        if not isclose(sqrt(sum(v * v for v in offset)), distance) or not isclose(
-            degrees(atan2(offset[1], hypot(offset[0], offset[2]))), angle
-        ):
+        if not isclose(hypot(*offset), distance) or not isclose(viewingAngle(offset), angle):
             raise ValueError(
                 "Distance and angle must match the saved XYZ viewing offset"
             )
@@ -174,3 +175,47 @@ def capturePersonCalibration(points, settings, device, person_id, confirmations)
     )
     validateCalibration(saved)
     return saved
+
+
+class ProfileStore:
+    """Store each user's checked calibration in profiles.json."""
+
+    def __init__(self, folder):
+        self.path = Path(folder) / "profiles.json"
+
+    def read(self):
+        if not self.path.exists():
+            return {}
+        data = json.loads(self.path.read_text(encoding="utf-8"))
+        if not isinstance(data, dict):
+            raise ValueError("Invalid profile store")
+        return data
+
+    def list(self):
+        return [
+            {"person_id": key, "name": value["name"]}
+            for key, value in self.read().items()
+        ]
+
+    def load(self, person_id):
+        saved = self.read()[person_id]["calibration"]
+        validateCalibration(saved)
+        if saved["person_id"] != person_id:
+            raise ValueError("Profile key does not match its calibration person_id")
+        return deepcopy(saved)
+
+    def save(self, name, calibration):
+        """Validate the calibration before replacing the saved profile."""
+        if not isinstance(name, str) or not name.strip():
+            raise ValueError("Profile name is required")
+        validateCalibration(calibration)
+        data = self.read()
+        data[calibration["person_id"]] = {
+            "name": name.strip(),
+            "calibration": deepcopy(calibration),
+        }
+        text = json.dumps(data, indent=2, allow_nan=False)
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = self.path.with_suffix(".tmp")
+        temporary.write_text(text, encoding="utf-8")
+        temporary.replace(self.path)

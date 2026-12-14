@@ -1,23 +1,24 @@
 """Convert image pixels and camera points into calibrated desk coordinates."""
 
 from math import isclose
-from .inputs import isFiniteNumber, isVector
+
+from landmarks import cameraXyz, crossProduct, dot, isFiniteNumber, isVector
 
 
-def projectPixelToCamera(point, intrinsics, rotation, image_size):
+def projectPixelToCamera(point, intrinsics, rotation, imageSize):
     """Turn a pixel and its measured depth into camera xyz in mm."""
     if not isinstance(intrinsics, dict) or not isVector(
         intrinsics.get("image_size"), 2
     ):
         raise ValueError("Camera calibration needs the original image size")
-    # the camera settings only work with pixels that have been corrected for distortion.
+    # The calibration assumes corrected pixels.
     if intrinsics.get("undistorted") is not True:
         raise ValueError("Confirm undistorted pixel geometry before projection")
     width, height = intrinsics["image_size"]
     expectedSize = [width, height]
     if rotation in (90, 270):
         expectedSize = [height, width]
-    if image_size != expectedSize or rotation not in (0, 90, 180, 270):
+    if imageSize != expectedSize or rotation not in (0, 90, 180, 270):
         raise ValueError("Image size/rotation does not match camera calibration")
     pixelX = point["x_pixel"]
     pixelY = point["y_pixel"]
@@ -27,9 +28,9 @@ def projectPixelToCamera(point, intrinsics, rotation, image_size):
         or depth <= 0
     ):
         raise ValueError("Valid pixel coordinates and positive optical depth required")
-    if not (0 <= pixelX < image_size[0] and 0 <= pixelY < image_size[1]):
+    if not (0 <= pixelX < imageSize[0] and 0 <= pixelY < imageSize[1]):
         raise ValueError("Landmark is outside the image")
-    # undo display rotation before using the original camera intrinsics.
+    # Undo the display rotation before projecting the pixel.
     if rotation == 90:
         pixelX, pixelY = pixelY, height - 1 - pixelX
     elif rotation == 180:
@@ -43,10 +44,7 @@ def projectPixelToCamera(point, intrinsics, rotation, image_size):
     cy = intrinsics["cy"]
     if not all(isFiniteNumber(value) for value in (fx, fy, cx, cy)) or min(fx, fy) <= 0:
         raise ValueError("Invalid camera intrinsics")
-    # Scale the camera ray by the measured depth.
-    cameraX = (pixelX - cx) * depth / fx
-    cameraY = (pixelY - cy) * depth / fy
-    return [cameraX, cameraY, depth]
+    return cameraXyz(pixelX, pixelY, depth, (fx, fy, cx, cy))
 
 
 def isRotationMatrix(rotation):
@@ -57,22 +55,16 @@ def isRotationMatrix(rotation):
         or not all(isVector(row) for row in rotation)
     ):
         return False
-    # each row has length one and is perpendicular to the other rows.
+    # Each row has length one and is perpendicular to the other rows.
     for rowIndex, row in enumerate(rotation):
         for otherIndex, other in enumerate(rotation):
-            product = sum(a * b for a, b in zip(row, other))
-            expected = 0
-            if rowIndex == otherIndex:
-                expected = 1
+            product = dot(row, other)
+            expected = 1 if rowIndex == otherIndex else 0
             if not isclose(product, expected, rel_tol=0, abs_tol=1e-6):
                 return False
-    # a determinant of +1 rules out a mirror image.
+    # A determinant of +1 rules out a mirror image.
     a, b, c = rotation
-    determinant = (
-        a[0] * (b[1] * c[2] - b[2] * c[1])
-        - a[1] * (b[0] * c[2] - b[2] * c[0])
-        + a[2] * (b[0] * c[1] - b[1] * c[0])
-    )
+    determinant = dot(a, crossProduct(b, c))
     return isclose(determinant, 1, rel_tol=0, abs_tol=1e-6)
 
 
@@ -82,14 +74,7 @@ def cameraToDesk(xyz, pose):
     translation = pose["translation_mm"]
     if not isVector(xyz) or not isVector(translation) or not isRotationMatrix(rotation):
         raise ValueError("Invalid camera-to-desk transform")
-    deskXyz = []
-    # each desk coordinate is one rotation-matrix row times xyz, plus offset.
-    for axis in range(3):
-        coordinate = translation[axis]
-        for component in range(3):
-            coordinate += rotation[axis][component] * xyz[component]
-        deskXyz.append(coordinate)
-    return deskXyz
+    return [dot(row, xyz) + offset for row, offset in zip(rotation, translation)]
 
 
 def getDeskLandmarks(observation, calibration):

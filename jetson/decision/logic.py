@@ -3,20 +3,22 @@
 from copy import deepcopy
 from uuid import uuid4
 
-from .geometry import calculateScreenPosition
-from .inputs import readObservation, getFreshnessError
-from .targets import (
-    boundScreenTarget,
-    getTargetBlocker,
-    scoreAxes,
-    getAllowedAxes,
-    chooseAxis,
-    isCandidateValid,
-)
-from .reminders import updateReminders
-from .packets import buildOutputPacket
-from .posture import updatePostureFlags
 from postureAssessment import PostureAssessment
+from .packets import buildOutputPacket, getFreshnessError, readObservation
+from .posture import updatePostureFlags
+from .reminders import updateReminders
+from .targets import (
+    calculateScreenPosition,
+    checkTravel,
+    depthIsBlocked,
+    getAllowedAxes,
+    isCandidateValid,
+    scoreAxes,
+)
+
+
+secondsBeforeMove = 3
+secondsBetweenMoves = 5
 
 
 class DecisionLogic:
@@ -26,130 +28,124 @@ class DecisionLogic:
         self.calibration = deepcopy(calibration or {})
         self.device = deepcopy(device or {})
         self.mode = "hold"
-        self.session_id = str(uuid4())
+        self.sessionId = str(uuid4())
         self.sequence = 0
         self.previous = None
         # Start the cooldown only after the screen reaches its target.
-        self.completed_at = None
+        self.lastMoveEndedAt = None
         self.reminders = {}
-        self.posture_flags = {}
+        self.postureFlags = {}
         # A control reference requires every scan frame to pass.
-        self.head_posture = PostureAssessment(maxOutlierFraction=0)
-        self.head_posture_active = False
+        self.headPosture = PostureAssessment(maxOutlierFraction=0)
+        self.checkHeadPosture = False
         self.resetCandidate()
 
     def processFrame(self, packet, now, source_session_id=None, confirmed_person_id=None):
-        """Check one camera frame and return the screen target or the reason to wait."""
-        observation = self.readFrame(packet, now, source_session_id, confirmed_person_id)
+        """Read one frame and explain why the monitor should hold, wait or move."""
+        frame = self.readFrame(packet, now, source_session_id, confirmed_person_id)
         self.sequence += 1
-        reason = self.observationBlocker(observation, now)
+        reason = self.reasonToSkipFrame(frame, now)
         if reason:
-            return self.finishFrame(observation, now, {"blockers": [], "steps": []}, "hold", reason, [])
+            empty = {"blockers": [], "steps": []}
+            return self.finishFrame(frame, now, empty, "hold", reason, [])
 
-        calculation = calculateScreenPosition(observation, self.calibration, self.device)
-        changes = calculation.get("posture_changes")
+        position = calculateScreenPosition(frame, self.calibration, self.device)
+        self.checkPostureChanges(position)
+
+        frameTime = frame["time_s"]
+        reminders = updateReminders(position, frameTime, self.calibration, self.reminders)
+        graceSeconds = 0
+        if frame["source_kind"] == "software":
+            graceSeconds = self.calibration.get("qualification_grace_s", 0)
+
+        state, reason = self.chooseMove(position, frameTime, graceSeconds)
+        return self.finishFrame(frame, now, position, state, reason, reminders)
+
+    def checkPostureChanges(self, position):
+        changes = position.get("posture_changes")
         if changes:
             limits = self.calibration.get("posture_limits", {})
-            self.posture_flags = updatePostureFlags(changes, limits, self.posture_flags)
+            self.postureFlags = updatePostureFlags(changes, limits, self.postureFlags)
         else:
-            self.posture_flags.clear()
-        calculation["posture_flags"] = dict(self.posture_flags)
+            self.postureFlags.clear()
+        position["posture_flags"] = dict(self.postureFlags)
 
-        timestamp = observation["time_s"]
-        events = updateReminders(calculation, timestamp, self.calibration, self.reminders)
-        grace = 0
-        if observation["source_kind"] == "software":
-            grace = self.calibration.get("qualification_grace_s", 0)
-        state, reason = self.chooseMove(calculation, timestamp, grace)
-        return self.finishFrame(observation, now, calculation, state, reason, events)
-
-    def chooseMove(self, calculation, timestamp, grace):
-        if calculation["blockers"]:
-            return "hold", calculation["blockers"][0]
+    def chooseMove(self, position, now, graceSeconds):
+        """Check the frame, travel limits, posture and timing in that order."""
+        if position["blockers"]:
+            return "hold", position["blockers"][0]
         if self.device.get("fault"):
             self.mode = "fault"
             return "hold", "controller_fault"
         if self.mode != "automatic":
             return "hold", self.mode
 
-        reason = self.checkTravel(calculation)
+        reason = checkTravel(position, self.device)
         if reason:
             return "hold", reason
-        scores, reason = scoreAxes(calculation["error_xyz_mm"], self.calibration)
-        if reason:
-            return "hold", reason
-        calculation["axis_scores"] = scores
-        permitted, reason = self.postureAxes(calculation, scores)
-        if reason and reason != "within_band_or_axis_not_permitted":
-            return "hold", reason
-        if self.pauseNearThreshold(calculation, timestamp, grace):
-            return "qualifying", "near_threshold"
-        if reason:
-            return "hold", reason
-        self.resumeTimer(timestamp, grace)
 
-        # An axis at its limit cannot correct any more error.
+        scores, reason = scoreAxes(position["error_xyz_mm"], self.calibration)
+        if reason:
+            return "hold", reason
+        position["axis_scores"] = scores
+
+        allowed, reason = getAllowedAxes(scores, position["posture"], self.postureFlags, self.calibration)
+        if reason:
+            return "hold", reason
+        if self.pauseNearThreshold(position, now, graceSeconds):
+            return "qualifying", "near_threshold"
+        if not allowed:
+            return "hold", "within_band_or_axis_not_permitted"
+        self.resumeTimer(now, graceSeconds)
+
         current = self.device["screen_xyz_mm"]
-        bounded = calculation["bounded_xyz_mm"]
+        target = position["bounded_xyz_mm"]
         available = []
-        for axis in permitted:
+        for axis in allowed:
             index = "xyz".index(axis)
-            if bounded[index] != current[index]:
+            if target[index] != current[index]:
                 available.append(axis)
         if not available:
             return "hold", "travel_limit_reached"
 
-        axis = self.selectAxis(calculation, available, grace)
-        waiting = self.qualificationStatus(axis, calculation, timestamp)
+        axis = self.selectAxis(position, available, graceSeconds)
+        waiting = self.checkMoveTimer(axis, position, now)
         if waiting:
             return waiting
+
+        # Once a move starts, keep its target fixed.
         if self.candidate is None:
             index = "xyz".index(axis)
             self.candidate = list(current)
-            self.candidate[index] = bounded[index]
+            self.candidate[index] = target[index]
         return "candidate_ready", "qualified_" + axis + "_correction"
 
-    def checkTravel(self, calculation):
-        desired = calculation["desired_xyz_mm"]
-        bounded, reason = boundScreenTarget(desired, self.device)
-        if reason:
-            return reason
-        calculation["bounded_xyz_mm"] = bounded
-        calculation["limited_axes"] = [
-            axis for i, axis in enumerate("xyz") if bounded[i] != desired[i]
-        ]
-        calculation["residual_at_bounds_mm"] = [a - b for a, b in zip(desired, bounded)]
-        reason = getTargetBlocker(self.device["screen_xyz_mm"], self.device)
-        if reason:
-            return reason.replace("target_unreachable:", "current_position_outside_limits:")
-        return None
-
-    def selectAxis(self, calculation, available, grace):
+    def selectAxis(self, calculation, available, graceSeconds):
         if self.candidate is not None:
             if isCandidateValid(self.candidate, self.direction, available, self.device):
                 return self.direction[0]
             self.resetCandidate()
 
         # A noisy depth estimate should not restart a valid webcam height check.
-        if grace and self.direction and self.direction[0] in available:
+        if graceSeconds and self.direction and self.direction[0] in available:
             axis, positive = self.direction
             error = calculation["error_xyz_mm"]["xyz".index(axis)]
             if (error > 0) == positive:
                 return axis
-        return chooseAxis(calculation["axis_scores"], available)
+        return max(available, key=calculation["axis_scores"].get)
 
-    def resumeTimer(self, timestamp, grace):
-        if self.qualification_paused_at is None:
+    def resumeTimer(self, timestamp, graceSeconds):
+        if self.timerPausedAt is None:
             return
-        pause = timestamp - self.qualification_paused_at
-        if pause > grace:
+        pause = timestamp - self.timerPausedAt
+        if pause > graceSeconds:
             self.resetCandidate()
         else:
-            self.qualification_started += pause
-            self.qualification_paused_at = None
+            self.timerStartedAt += pause
+            self.timerPausedAt = None
 
     def headBlocker(self, observation, assessment):
-        view = self.head_posture.lastView or {}
+        view = self.headPosture.lastView or {}
         if view.get("source_frame") != observation["source_frame"]:
             return "frame_mismatch"
         if view.get("source_session_id") != observation["source_session_id"]:
@@ -168,8 +164,8 @@ class DecisionLogic:
             if self.device.get("route_valid") is not True:
                 blockers.append("route_not_verified")
 
-        if self.head_posture_active:
-            assessment = self.head_posture.snapshot(now)
+        if self.checkHeadPosture:
+            assessment = self.headPosture.snapshot(now)
             calculation["head_posture"] = assessment
             blocker = self.headBlocker(observation, assessment)
             if blocker and state != "hold":
@@ -177,7 +173,7 @@ class DecisionLogic:
                 reason = "head_posture_" + blocker
 
         if not calculation.get("posture_changes"):
-            self.posture_flags.clear()
+            self.postureFlags.clear()
             self.reminders.clear()
         if state == "hold":
             self.resetCandidate()
@@ -188,7 +184,7 @@ class DecisionLogic:
             target = list(self.candidate)
             axis = self.direction[0]
         record = buildOutputPacket(
-            f"{self.session_id}:{self.sequence}", observation, calculation,
+            f"{self.sessionId}:{self.sequence}", observation, calculation,
             state, reason, self.mode, target, axis, blockers, events,
         )
         record["settings"] = {
@@ -220,18 +216,18 @@ class DecisionLogic:
         except (ValueError, TypeError):
             self.resetCandidate()
             self.reminders.clear()
-            self.posture_flags.clear()
+            self.postureFlags.clear()
             raise
         return observation
 
     def assessView(self, view, now, mode="depth", up_camera=None):
         """A head measurement alone cannot approve a move."""
-        self.head_posture_active = True
-        return self.head_posture.assessFrame(view, now, mode, up_camera)
+        self.checkHeadPosture = True
+        return self.headPosture.assessFrame(view, now, mode, up_camera)
 
     def resetCandidate(self):
-        self.qualification_started = None
-        self.qualification_paused_at = None
+        self.timerStartedAt = None
+        self.timerPausedAt = None
         self.direction = None
         self.candidate = None
 
@@ -241,13 +237,13 @@ class DecisionLogic:
             {
                 "mode": self.mode,
                 "previous": self.previous,
-                "completed_at": self.completed_at,
+                "completed_at": self.lastMoveEndedAt,
                 "reminders": self.reminders,
-                "qualification_started": self.qualification_started,
-                "qualification_paused_at": self.qualification_paused_at,
+                "qualification_started": self.timerStartedAt,
+                "qualification_paused_at": self.timerPausedAt,
                 "direction": self.direction,
                 "candidate": self.candidate,
-                "posture_flags": self.posture_flags,
+                "posture_flags": self.postureFlags,
             }
         )
 
@@ -256,11 +252,11 @@ class DecisionLogic:
         state = deepcopy(state)
         self.mode = state["mode"]
         self.previous = state["previous"]
-        self.completed_at = state["completed_at"]
+        self.lastMoveEndedAt = state["completed_at"]
         self.reminders = state["reminders"]
-        self.posture_flags = state.get("posture_flags", {})
-        self.qualification_started = state["qualification_started"]
-        self.qualification_paused_at = state.get("qualification_paused_at")
+        self.postureFlags = state.get("posture_flags", {})
+        self.timerStartedAt = state["qualification_started"]
+        self.timerPausedAt = state.get("qualification_paused_at")
         self.direction = state["direction"]
         self.candidate = state["candidate"]
         if self.previous:
@@ -282,8 +278,8 @@ class DecisionLogic:
             raise ValueError("Unknown operating command")
         if self.device.get("fault"):
             self.mode = "fault"
-        if self.device.get("fault") and command in ("start", "resume", "reset"):
-            raise ValueError("Clear the controller fault first")
+            if command in ("start", "resume", "reset"):
+                raise ValueError("Clear the controller fault first")
         if self.mode == "fault" and command in ("start", "resume"):
             raise ValueError("Reset after clearing the controller fault")
         if self.mode == "fault" and command != "reset":
@@ -296,100 +292,79 @@ class DecisionLogic:
         self.mode = modes[command]
         self.resetCandidate()
 
-    def observationBlocker(self, observation, now):
-        """Reject stale frames, repeated frames and unconfirmed users."""
-        timestamp = observation["time_s"]
-        ageLimit = self.calibration.get("max_input_age_s")
-        reason = getFreshnessError(observation, now, ageLimit)
+    def reasonToSkipFrame(self, frame, now):
+        maxAge = self.calibration.get("max_input_age_s")
+        reason = getFreshnessError(frame, now, maxAge)
         if reason:
             return reason
-        previous = self.previous
-        current = (
-            observation["source_session_id"],
-            observation["source_kind"],
-            observation["source_frame"],
-            timestamp,
-        )
-        if previous:
-            source, kind, lastFrame, lastTime = previous
-            sameSource = source == current[0] and kind == current[1]
-            if sameSource and (observation["source_frame"] <= lastFrame or timestamp <= lastTime):
+
+        source = frame["source_session_id"]
+        kind = frame["source_kind"]
+        number = frame["source_frame"]
+        timestamp = frame["time_s"]
+        if self.previous:
+            lastSource, lastKind, lastNumber, lastTime = self.previous
+            sameCamera = source == lastSource and kind == lastKind
+            if sameCamera and (number <= lastNumber or timestamp <= lastTime):
                 return "duplicate_or_out_of_order"
-            if not sameSource or timestamp - lastTime > ageLimit:
+            if not sameCamera or timestamp - lastTime > maxAge:
                 self.resetCandidate()
                 self.reminders.clear()
-                self.posture_flags.clear()
-        self.previous = current
-        if not observation["tracking"]:
+                self.postureFlags.clear()
+        self.previous = (source, kind, number, timestamp)
+
+        if not frame["tracking"]:
             return "person_not_tracked"
-        if (
-            not observation["identity_confirmed"]
-            or not self.calibration.get("person_id")
-            or observation["person_id"] != self.calibration["person_id"]
-        ):
+        expectedPerson = self.calibration.get("person_id")
+        if not frame["identity_confirmed"] or not expectedPerson or frame["person_id"] != expectedPerson:
             return "person_identity_uncertain"
         return None
 
-    def postureAxes(self, calculation, scores):
-        """A side lean blocks movement. A forward lean blocks depth."""
-        permitted = getAllowedAxes(scores, calculation["posture"], self.calibration)
-        flags = self.posture_flags
-        if "unavailable" in flags.values():
-            return [], "configured_posture_measurement_unavailable"
-        if flags.get("head_side_mm") == "outside_reference":
-            return [], "head_side_offset"
-        if flags.get("head_forward_mm") == "outside_reference":
-            permitted = [axis for axis in permitted if axis != "z"]
-        if any(
-            value == "outside_reference"
-            for name, value in flags.items()
-            if name not in ("head_side_mm", "head_forward_mm")
-        ):
-            return [], "configured_posture_reference_change"
-        if calculation["posture"] == "side_offset":
-            return [], "head_side_offset"
-        if not permitted:
-            return [], "within_band_or_axis_not_permitted"
-        return permitted, None
-
-    def pauseNearThreshold(self, calculation, timestamp, grace):
-        """Brief noise can pause a pending check. Never extend an approved move."""
-        if not grace or not self.direction or self.candidate is not None:
+    def pauseNearThreshold(self, position, now, graceSeconds):
+        """Pause the timer for a small dip in a webcam estimate."""
+        if not graceSeconds or not self.direction or self.candidate is not None:
             return False
-        axis, positive = self.direction
+        axis, wasPositive = self.direction
         if axis not in self.calibration["enabled_axes"]:
             return False
-        if axis == "z" and (calculation["posture"] in ("forward_offset", "backward_offset")
-                            or self.posture_flags.get("head_forward_mm") == "outside_reference"):
+        if axis == "z" and depthIsBlocked(position["posture"], self.postureFlags):
             return False
-        error = calculation["error_xyz_mm"]["xyz".index(axis)]
-        score = calculation["axis_scores"][axis]
-        if (error > 0) != positive or not .75 <= score <= 1:
+
+        error = position["error_xyz_mm"]["xyz".index(axis)]
+        sameDirection = (error > 0) == wasPositive
+        score = position["axis_scores"][axis]
+        if not sameDirection or not 0.75 <= score <= 1:
             return False
-        if self.qualification_paused_at is None:
-            self.qualification_paused_at = timestamp
-        if timestamp - self.qualification_paused_at > grace:
+
+        if self.timerPausedAt is None:
+            self.timerPausedAt = now
+        if now - self.timerPausedAt > graceSeconds:
             return False
-        calculation["qualification_elapsed_s"] = self.qualification_paused_at - self.qualification_started
+        position["qualification_elapsed_s"] = self.timerPausedAt - self.timerStartedAt
         return True
 
-    def qualificationStatus(self, axis, calculation, timestamp):
-        """Require three seconds in one direction before checking the cooldown."""
-        index = "xyz".index(axis)
-        direction = (axis, calculation["error_xyz_mm"][index] > 0)
-        if self.direction != direction:
+    def checkMoveTimer(self, axis, position, now):
+        """Start the wait over when the user changes direction."""
+        error = position["error_xyz_mm"]["xyz".index(axis)]
+        direction = (axis, error > 0)
+        if direction != self.direction:
             self.resetCandidate()
             self.direction = direction
-        if self.qualification_started is None:
-            self.qualification_started = timestamp
-        elapsed = timestamp - self.qualification_started
-        calculation["qualification_elapsed_s"] = elapsed
-        if elapsed < 3:
+        if self.timerStartedAt is None:
+            self.timerStartedAt = now
+
+        elapsed = now - self.timerStartedAt
+        position["qualification_elapsed_s"] = elapsed
+        if elapsed < secondsBeforeMove:
             return "qualifying", "three_second_qualification"
-        if (
-            self.completed_at is not None
-            and timestamp - self.completed_at < 5
-            and calculation["axis_scores"][axis] <= 2
-        ):
+
+        # A large error can skip the wait after the last move.
+        if self.cooldownRemaining(now) > 0 and position["axis_scores"][axis] <= 2:
             return "cooldown", "five_second_cooldown"
         return None
+
+    def cooldownRemaining(self, now):
+        if self.lastMoveEndedAt is None:
+            return 0
+        elapsed = now - self.lastMoveEndedAt
+        return max(0, secondsBetweenMoves - elapsed)
