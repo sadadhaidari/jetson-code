@@ -9,7 +9,7 @@ from decision.logic import DecisionLogic
 from decision.posture import measurePosture
 from decision.ergonomics import checkScreenPlacement
 from decisionFlow import decisionTrace
-from landmarks import cameraLabel, landmarkIndices, midpoint
+from landmarks import assumedEyeSpacingMm, cameraLabel, landmarkIndices, midpoint
 
 
 # Half the active height of a 27-inch, 16:9 panel, in millimeters.
@@ -37,9 +37,15 @@ def cameraPose(report, shape, stereo):
     if len(points) != len(landmarkIndices) or not 0 <= report["ageMs"] <= 500:
         return None
     if stereo:
-        if not report["paired"] or not all(p["valid"] for p in points.values()):
+        if not report["paired"]:
             return None
-        return {name: points[cameraLabel(name)]["xyzMm"] for name in landmarkIndices}
+        pose = {}
+        for name in landmarkIndices:
+            point = points[cameraLabel(name)]
+            if not point["valid"]:
+                return None
+            pose[name] = point["xyzMm"]
+        return pose
 
     distance = report["distance"]
     if not distance or not distance["eyePixels"]:
@@ -68,17 +74,25 @@ def estimatePose(pose, reference, distance):
     eyes = span(pose, "eye")
     shoulders = span(pose, "shoulder")
     refEyes = span(reference, "eye")
-    if min(eyes, refEyes) < 8 or shoulders < eyes or span(reference, "shoulder") < 8:
+    refShoulders = span(reference, "shoulder")
+    if eyes < 8 or refEyes < 8 or refShoulders < 8:
         return None
-    headScale = 63 / eyes
-    bodyScale = 63 / refEyes * span(reference, "shoulder") / shoulders
+    if shoulders < eyes:
+        return None
+
+    # Convert pixels to millimeters using the same assumed eye spacing as tracking.
+    headScale = assumedEyeSpacingMm / eyes
+    bodyScale = (assumedEyeSpacingMm / refEyes) * refShoulders / shoulders
     # Measure image movement from the saved eye midpoint. A change in eye
     # spacing alone should not create a height or sideways correction.
     x0, y0 = midpoint(reference["left_eye"], reference["right_eye"])
     result = {}
     for name, (x, y) in pose.items():
         scale = bodyScale if "shoulder" in name else headScale
-        result[name] = [(x - x0) * scale, (y - y0) * scale, distance * scale * refEyes / 63]
+        horizontal = (x - x0) * scale
+        vertical = (y - y0) * scale
+        depth = distance * scale * refEyes / assumedEyeSpacingMm
+        result[name] = [horizontal, vertical, depth]
     return result
 
 
@@ -115,7 +129,10 @@ class VirtualScreen:
         # reports completion, which starts the decision engine's cooldown.
         progress = min(1, now - self.started)
         ease = progress * progress * (3 - 2 * progress)
-        self.position = [a + (b - a) * ease for a, b in zip(trace["screen"], target)]
+        self.position = []
+        for start, end in zip(trace["screen"], target):
+            travel = end - start
+            self.position.append(start + travel * ease)
         trace.update(movingScreen=self.position, progress=progress)
         device = dict(self.logic.device, screen_xyz_mm=self.position, screen_top_xyz_mm=self.topEdge())
         trace["placement"] = checkScreenPlacement(trace["viewing"], device, trace["bands"]["x"])["checks"]
@@ -272,8 +289,7 @@ class MonitorSimulation:
         return estimate, eyes
 
     def deskFrame(self, report, captured, pose):
-        packet = makeExamplePacket(report["frame"], captured)
-        packet["landmarks"] = {}
+        packet = makeExamplePacket(report["frame"], captured, points={})
         if not pose:
             self.recent.clear()
             packet["status"] = "lost"

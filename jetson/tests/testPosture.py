@@ -51,16 +51,21 @@ class PostureTests(unittest.TestCase):
         self.assertEqual(result["state"], "aligned")
         return result
 
-    def test_geometry_translation_rotation_and_saved_width(self):
+    def testGeometryTranslationRotationAndSavedWidth(self):
         sample = view()["points"]
-        a = measureHeadFeatures(sample, [0, -1, 0], 360, -1)
-        shifted = {k: [v[0] + 500, v[1] - 200, v[2] + 2000] for k, v in sample.items()}
-        b = measureHeadFeatures(shifted, [0, -1, 0], 360, -1)
-        self.assertEqual(a, b)
-        rotated = {k: [v[2], v[1], -v[0]] for k, v in sample.items()}
-        c = measureHeadFeatures(rotated, [0, -1, 0], 360, -1)
-        for name in a:
-            self.assertAlmostEqual(a[name], c[name])
+        original = measureHeadFeatures(sample, [0, -1, 0], 360, -1)
+        shifted = {}
+        rotated = {}
+        for name, (x, y, z) in sample.items():
+            shifted[name] = [x + 500, y - 200, z + 2000]
+            rotated[name] = [z, y, -x]
+
+        afterShift = measureHeadFeatures(shifted, [0, -1, 0], 360, -1)
+        afterTurn = measureHeadFeatures(rotated, [0, -1, 0], 360, -1)
+        self.assertEqual(original, afterShift)
+        for name in original:
+            self.assertAlmostEqual(original[name], afterTurn[name])
+
         moved = copy.deepcopy(sample)
         for name in ["nose", "left_eye", "right_eye"]:
             moved[name][2] -= 72
@@ -68,8 +73,10 @@ class PostureTests(unittest.TestCase):
             measureHeadFeatures(moved, [0, -1, 0], 360, -1)["head_forward_ratio"], 0.2
         )
 
-    def test_missing_hips_never_infers_torso(self):
-        points = {k: v for k, v in view()["points"].items() if not k.endswith("hip")}
+    def testMissingHipsNeverInfersTorso(self):
+        points = view()["points"]
+        del points["left_hip"]
+        del points["right_hip"]
         result = self.calibrate(points)
         self.assertEqual(result["scope"], "head_shoulders")
         self.assertEqual(result["torso_state"], "unavailable")
@@ -77,7 +84,7 @@ class PostureTests(unittest.TestCase):
             result["measurements"]["torso_forward_deg"]["status"], "unavailable"
         )
 
-    def test_confirmation_and_unique_stable_frames_required(self):
+    def testConfirmationAndUniqueStableFramesRequired(self):
         with self.assertRaises(ValueError):
             self.engine.startReference({"supported": True})
         self.step()
@@ -87,9 +94,9 @@ class PostureTests(unittest.TestCase):
             result = self.engine.assessFrame(repeated, now, mode="model_estimate")
         self.assertNotEqual(result["state"], "aligned")
 
-    def test_sustained_feature_and_hysteresis(self):
+    def testSustainedFeatureAndHysteresis(self):
         self.calibrate()
-        points = copy.deepcopy(view()["points"])
+        points = view()["points"]
         for name in ["nose", "left_eye", "right_eye"]:
             points[name][2] -= 80
         self.assertEqual(self.step(points)["state"], "checking")
@@ -100,33 +107,35 @@ class PostureTests(unittest.TestCase):
         self.assertEqual(self.step()["state"], "aligned")
         self.assertFalse(result["validated"])
 
-    def test_lost_and_stale_clear_dwell(self):
+    def testLostAndStaleClearDwell(self):
         self.calibrate()
         self.assertEqual(self.step(status="tracking_lost")["state"], "unavailable")
         self.assertEqual(self.engine.snapshot(self.now + 1)["state"], "unavailable")
         self.assertEqual(self.step()["state"], "aligned")
         self.assertEqual(self.step(capture_age_ms=900)["state"], "unavailable")
 
-    def test_noisy_reference_rejected(self):
+    def testNoisyReferenceRejected(self):
         self.step()
         self.engine.startReference({"supported": True, "camera_upright": True})
-        for i in range(5):
-            points = copy.deepcopy(view()["points"])
+        for shift in (-100, 100, -100, 100, -100):
+            points = view()["points"]
             for name in ["nose", "left_eye", "right_eye"]:
-                points[name][2] += 100 if i % 2 else -100
+                points[name][2] += shift
             result = self.step(points)
         self.assertNotEqual(result["state"], "aligned")
         self.assertEqual(result["reason"], "reference_unstable")
 
-    def test_stream_change_and_hip_loss(self):
+    def testStreamChangeAndHipLoss(self):
         self.calibrate()
-        points = {k: v for k, v in view()["points"].items() if not k.endswith("hip")}
+        points = view()["points"]
+        del points["left_hip"]
+        del points["right_hip"]
         self.assertEqual(self.step(points)["state"], "aligned")
         self.assertEqual(self.step(source_session_id="new")["state"], "uncalibrated")
 
-    def test_torso_and_arms_do_not_change_posture(self):
+    def testTorsoAndArmsDoNotChangePosture(self):
         self.calibrate()
-        points = copy.deepcopy(view()["points"])
+        points = view()["points"]
         points["left_hip"] = [300, 50, 500]
         points["right_hip"] = [-400, 60, 600]
         points["left_wrist"] = [0, -900, 1000]
@@ -135,8 +144,8 @@ class PostureTests(unittest.TestCase):
         self.assertEqual(result["state"], "aligned")
         self.assertEqual(result["torso_state"], "unavailable")
 
-    def test_invalid_geometry_and_depth_quality(self):
-        bad = copy.deepcopy(view()["points"])
+    def testInvalidGeometryAndDepthQuality(self):
+        bad = view()["points"]
         bad["left_shoulder"][0] = math.nan
         self.assertEqual(self.step(bad)["state"], "unavailable")
         sample = view()

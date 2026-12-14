@@ -3,7 +3,7 @@
 from math import hypot
 from time import monotonic
 
-from landmarks import cameraPoints, maxPairGapMs, modelPoints
+from landmarks import assumedEyeSpacingMm, cameraPoints, maxPairGapMs, modelPoints
 from movement import loadMovement
 
 
@@ -24,21 +24,32 @@ def eyeDistance(points, shape, intrinsics, paired):
     if paired and left["valid"] and right["valid"]:
         stereo = (left["depthMm"] + right["depthMm"]) / 2
 
-    # A turned head foreshortens the eye span. Don't interpret that as moving away.
+    # A turned head makes the eyes look closer together.
     nose = points.get("nose")
-    centered = nose and abs(nose["x"] - (left["x"] + right["x"]) / 2) * width < dx * 0.30
-    reliable = centered and min(left["confidence"], right["confidence"], nose["confidence"]) >= 0.7
+    reliable = False
+    if nose:
+        eyeCenter = (left["x"] + right["x"]) / 2
+        noseOffset = abs(nose["x"] - eyeCenter) * width
+        confidence = min(left["confidence"], right["confidence"], nose["confidence"])
+        reliable = noseOffset < dx * 0.30 and confidence >= 0.7
+
     image = None
     if reliable and intrinsics is not None:
-        fx, fy = float(intrinsics[0][0]), float(intrinsics[1][1])
-        if fx > 0 and fy > 0:
-            # 63 mm is a starting estimate. Never fit it to stereo measurements.
-            image = 63 / hypot(dx / fx, dy / fy)
+        focalX = float(intrinsics[0][0])
+        focalY = float(intrinsics[1][1])
+        if focalX > 0 and focalY > 0:
+            # Estimate distance independently of the stereo camera.
+            eyeSpan = hypot(dx / focalX, dy / focalY)
+            image = assumedEyeSpacingMm / eyeSpan
+
+    difference = None
+    if image is not None and stereo is not None:
+        difference = image - stereo
     return {
         "eyePixels": eyePixels if reliable else None,
         "imageMm": image,
         "stereoMm": stereo,
-        "differenceMm": image - stereo if image is not None and stereo is not None else None,
+        "differenceMm": difference,
     }
 
 
@@ -67,7 +78,9 @@ class Tracking:
         now = monotonic()
         if self.webcam:
             ageMs = inferenceMs
-        fresh = ageMs is not None and 0 <= ageMs <= 500 and 0 <= inferenceMs <= 500
+        frameOnTime = ageMs is not None and 0 <= ageMs <= 500
+        inferenceOnTime = 0 <= inferenceMs <= 500
+        fresh = frameOnTime and inferenceOnTime
         depthOnTime = gapMs is not None and 0 <= gapMs <= maxPairGapMs
         paired = not self.webcam and fresh and depthOnTime
         points = cameraPoints(result, posture, paired) if fresh else {}

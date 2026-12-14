@@ -14,19 +14,26 @@ class MovementTransformer(nn.Module):
         self.classifier = nn.Linear(64, 2)
 
     def forward(self, rows):
-        sequence = self.input_projection(rows) + self.pos_embedding
-        return self.classifier(self.transformer(sequence)[:, -1])
+        features = self.input_projection(rows)
+        sequence = features + self.pos_embedding
+        encodedFrames = self.transformer(sequence)
+        lastFrame = encodedFrames[:, -1]
+        return self.classifier(lastFrame)
 
 
 def loadPredictor(weights):
     model = MovementTransformer()
-    model.load_state_dict(torch.load(weights, map_location="cpu", weights_only=True))
+    savedWeights = torch.load(weights, map_location="cpu", weights_only=True)
+    model.load_state_dict(savedWeights)
     model.eval()
 
     def predict(batch):
         """Return the movement probability for one float32 array shaped (1, 60, 38)."""
         with torch.inference_mode():
-            logits = model(torch.from_numpy(batch))
-            return torch.softmax(logits, dim=1)[0, 1].item()
+            frames = torch.from_numpy(batch)
+            scores = model(frames)
+            probabilities = torch.softmax(scores, dim=1)
+            # The second class means movement.
+            return probabilities[0, 1].item()
 
     return predict

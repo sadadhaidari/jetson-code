@@ -6,7 +6,8 @@ from decision.calibration import ProfileStore, validateCalibration
 from decision.coordinates import cameraToDesk, projectPixelToCamera
 from decision.example import CALIBRATION, DEVICE, makeExamplePacket, runExample
 from decision.logic import DecisionLogic
-from decision.reminders import lightbar
+from decision.reminders import lightbar, updateReminders
+from decision.packets import readSubsystemOutput, receiptMatches
 
 
 class LogicTests(unittest.TestCase):
@@ -20,6 +21,7 @@ class LogicTests(unittest.TestCase):
                 "translation_mm": [100, 200, 300]}
         self.assertEqual(cameraToDesk(point, pose), [160, 230, 900])
 
+        # Flipping just one axis creates a mirror image.
         pose["rotation"][2][2] = -1
         with self.assertRaises(ValueError):
             cameraToDesk(point, pose)
@@ -39,7 +41,8 @@ class LogicTests(unittest.TestCase):
             now = frame / 4
             packet = makeExamplePacket(frame, now)
             for name in ("nose", "left_eye", "right_eye"):
-                packet["landmarks"][name]["xyz_mm"][2] -= 140
+                position = packet["landmarks"][name]["xyz_mm"]
+                position[2] -= 140
             output = logic.processFrame(packet, now)
         scores = output["calculations"]["axis_scores"]
         self.assertGreater(scores["z"], scores["y"])
@@ -122,8 +125,28 @@ class LogicTests(unittest.TestCase):
                 profiles.save("example", invalid)
             self.assertEqual(profiles.load(CALIBRATION["person_id"]), CALIBRATION)
 
+    def testReceiptMustMatchTheFrame(self):
+        output = runExample()[0]
+        _, receipt = readSubsystemOutput(output, "pc")
+        self.assertTrue(receiptMatches(output, receipt, "pc"))
+        receipt["source_frame"] += 1
+        self.assertFalse(receiptMatches(output, receipt, "pc"))
+
 
 class LightbarTests(unittest.TestCase):
+    def testPostureReminderWaitsAndOnlyRepeatsAfterRecovery(self):
+        history = {}
+        leaning = {"posture": "forward_offset"}
+        upright = {"posture": "within_reference"}
+        warning = ["posture_reminder"]
+
+        self.assertEqual(updateReminders(leaning, 0, CALIBRATION, history), [])
+        self.assertEqual(updateReminders(leaning, 2, CALIBRATION, history), warning)
+        self.assertEqual(updateReminders(leaning, 5, CALIBRATION, history), [])
+        self.assertEqual(updateReminders(upright, 6, CALIBRATION, history), [])
+        self.assertEqual(updateReminders(leaning, 7, CALIBRATION, history), [])
+        self.assertEqual(updateReminders(leaning, 9, CALIBRATION, history), warning)
+
     def testWhiteDuringNormalTrackingAndShortWaits(self):
         for state in ("hold", "qualifying", "cooldown"):
             rgb = lightbar(state, "within_band_or_axis_not_permitted", [], "checking")
@@ -137,8 +160,8 @@ class LightbarTests(unittest.TestCase):
             (["posture_reminder"], "checking", "reminder"),
             ([], "adjust", "reminder"),
         ]:
-            self.assertEqual(lightbar("candidate_ready", "qualified_y_correction",
-                                      events, posture)["signal"], color)
+            result = lightbar("candidate_ready", "qualified_y_correction", events, posture)
+            self.assertEqual(result["signal"], color)
 
     def testLostInputClearsReminder(self):
         rgb = lightbar("hold", "person_not_tracked", ["posture_reminder"], "adjust")

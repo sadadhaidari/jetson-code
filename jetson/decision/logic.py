@@ -84,12 +84,7 @@ class DecisionLogic:
         if reason:
             return "hold", reason
 
-        scores, reason = scoreAxes(position["error_xyz_mm"], self.calibration)
-        if reason:
-            return "hold", reason
-        position["axis_scores"] = scores
-
-        allowed, reason = getAllowedAxes(scores, position["posture"], self.postureFlags, self.calibration)
+        allowed, reason = self.findAllowedAxes(position)
         if reason:
             return "hold", reason
         if self.pauseNearThreshold(position, now, graceSeconds):
@@ -98,13 +93,7 @@ class DecisionLogic:
             return "hold", "within_band_or_axis_not_permitted"
         self.resumeTimer(now, graceSeconds)
 
-        current = self.device["screen_xyz_mm"]
-        target = position["bounded_xyz_mm"]
-        available = []
-        for axis in allowed:
-            index = "xyz".index(axis)
-            if target[index] != current[index]:
-                available.append(axis)
+        available = self.axesWithRoomToMove(allowed, position["bounded_xyz_mm"])
         if not available:
             return "hold", "travel_limit_reached"
 
@@ -116,9 +105,25 @@ class DecisionLogic:
         # Once a move starts, keep its target fixed.
         if self.candidate is None:
             index = "xyz".index(axis)
-            self.candidate = list(current)
-            self.candidate[index] = target[index]
+            self.candidate = list(self.device["screen_xyz_mm"])
+            self.candidate[index] = position["bounded_xyz_mm"][index]
         return "candidate_ready", "qualified_" + axis + "_correction"
+
+    def findAllowedAxes(self, position):
+        scores, reason = scoreAxes(position["error_xyz_mm"], self.calibration)
+        if reason:
+            return [], reason
+        position["axis_scores"] = scores
+        return getAllowedAxes(scores, position["posture"], self.postureFlags, self.calibration)
+
+    def axesWithRoomToMove(self, allowed, target):
+        current = self.device["screen_xyz_mm"]
+        available = []
+        for axis in allowed:
+            index = "xyz".index(axis)
+            if target[index] != current[index]:
+                available.append(axis)
+        return available
 
     def selectAxis(self, calculation, available, graceSeconds):
         if self.candidate is not None:
@@ -127,12 +132,19 @@ class DecisionLogic:
             self.resetCandidate()
 
         # A noisy depth estimate should not restart a valid webcam height check.
-        if graceSeconds and self.direction and self.direction[0] in available:
-            axis, positive = self.direction
+        if graceSeconds and self.direction:
+            axis, wasPositive = self.direction
             error = calculation["error_xyz_mm"]["xyz".index(axis)]
-            if (error > 0) == positive:
+            sameDirection = (error > 0) == wasPositive
+            if axis in available and sameDirection:
                 return axis
-        return max(available, key=calculation["axis_scores"].get)
+
+        scores = calculation["axis_scores"]
+        best = available[0]
+        for axis in available:
+            if scores[axis] > scores[best]:
+                best = axis
+        return best
 
     def resumeTimer(self, timestamp, graceSeconds):
         if self.timerPausedAt is None:
@@ -156,13 +168,16 @@ class DecisionLogic:
             return assessment["state"]
         return None
 
-    def finishFrame(self, observation, now, calculation, state, reason, events):
+    def controllerBlockers(self):
         blockers = []
-        if state == "candidate_ready":
-            if self.device.get("controller_ready") is not True:
-                blockers.append("controller_not_ready")
-            if self.device.get("route_valid") is not True:
-                blockers.append("route_not_verified")
+        if self.device.get("controller_ready") is not True:
+            blockers.append("controller_not_ready")
+        if self.device.get("route_valid") is not True:
+            blockers.append("route_not_verified")
+        return blockers
+
+    def finishFrame(self, observation, now, calculation, state, reason, events):
+        blockers = self.controllerBlockers() if state == "candidate_ready" else []
 
         if self.checkHeadPosture:
             assessment = self.headPosture.snapshot(now)
@@ -184,8 +199,16 @@ class DecisionLogic:
             target = list(self.candidate)
             axis = self.direction[0]
         record = buildOutputPacket(
-            f"{self.sessionId}:{self.sequence}", observation, calculation,
-            state, reason, self.mode, target, axis, blockers, events,
+            sequence=f"{self.sessionId}:{self.sequence}",
+            observation=observation,
+            calculation=calculation,
+            state=state,
+            reason=reason,
+            mode=self.mode,
+            target=target,
+            axis=axis,
+            blockers=blockers,
+            events=events,
         )
         record["settings"] = {
             "calibration": deepcopy(self.calibration),
@@ -205,19 +228,19 @@ class DecisionLogic:
             self.resetCandidate()
         try:
             observation = readObservation(packet, now, source_session_id)
-            if confirmed_person_id:
-                # Keep the original camera packet intact.
-                observation["person_id"] = confirmed_person_id
-                observation["identity_confirmed"] = True
-                if observation["source_kind"] == "replay":
-                    observation["identity_method"] = "recorded_manual_confirmation"
-                else:
-                    observation["identity_method"] = "manual_session_confirmation"
         except (ValueError, TypeError):
             self.resetCandidate()
             self.reminders.clear()
             self.postureFlags.clear()
             raise
+
+        if confirmed_person_id:
+            observation["person_id"] = confirmed_person_id
+            observation["identity_confirmed"] = True
+            replay = observation["source_kind"] == "replay"
+            observation["identity_method"] = (
+                "recorded_manual_confirmation" if replay else "manual_session_confirmation"
+            )
         return observation
 
     def assessView(self, view, now, mode="depth", up_camera=None):

@@ -59,12 +59,14 @@ def cameraAnchors(result, points):
     for name, point in points.items():
         anchors[name] = [point["x"], point["y"]]
     # Optional ear markers belong to the preview, outside the five control points.
-    if people == 1 and points:
-        rows = result.keypoints.data[0].cpu().numpy()
-        for name, index in (("leftEar", 3), ("rightEar", 4)):
-            x, y, confidence = map(float, rows[index])
-            if 0.7 <= confidence <= 1 and 0 <= x < width and 0 <= y < height:
-                anchors[name] = [x / width, y / height]
+    if people != 1 or not points:
+        return anchors
+    rows = result.keypoints.data[0].cpu().numpy()
+    for name, index in (("leftEar", 3), ("rightEar", 4)):
+        x, y, confidence = map(float, rows[index])
+        insideImage = 0 <= x < width and 0 <= y < height
+        if insideImage and 0.7 <= confidence <= 1:
+            anchors[name] = [x / width, y / height]
     return anchors
 
 
@@ -91,27 +93,38 @@ class TrackingSession:
 
     def apply(self, action, scanId=None):
         self.notice = None
-        if action == "cancel" and self.posture.assessment.capture is None:
-            return
-        if action in ("pause", "cancel"):
-            self.paused = action == "pause"
-            self.pendingScan = None
-            if self.previousReference is not None:
-                owner, reference = self.previousReference
-                if self.posture.assessment is owner and owner.capture is not None:
-                    owner.reference = reference
-                self.previousReference = None
-            self.posture.pause()
+        scanning = self.posture.assessment.capture is not None
+        if action == "pause":
+            self.paused = True
+            self.cancelScan()
+        elif action == "cancel" and scanning:
+            self.paused = False
+            self.cancelScan()
         elif action == "resume":
             self.paused = False
-        elif action == "reference" and not self.paused and self.posture.assessment.capture is None:
-            owner = self.posture.assessment
-            reference = owner.reference
-            if self.posture.startReference():
-                self.pendingScan = scanId
-                self.previousReference = (owner, reference) if reference is not None else None
-            else:
-                self.notice = "Keep your head and shoulders in view, then try setting the reference again."
+        elif action == "reference" and not self.paused and not scanning:
+            self.startScan(scanId)
+
+    def startScan(self, scanId):
+        assessment = self.posture.assessment
+        saved = assessment.reference
+        if not self.posture.startReference():
+            self.notice = "Keep your head and shoulders in view, then try setting the reference again."
+            return
+
+        self.pendingScan = scanId
+        self.previousReference = None
+        if saved is not None:
+            self.previousReference = (assessment, saved)
+
+    def cancelScan(self):
+        self.pendingScan = None
+        if self.previousReference is not None:
+            owner, saved = self.previousReference
+            if owner is self.posture.assessment and owner.capture is not None:
+                owner.reference = saved
+        self.previousReference = None
+        self.posture.pause()
 
     def status(self):
         posture = self.posture.assessment.result
@@ -133,17 +146,20 @@ class TrackingSession:
                 self.referenceScan = self.pendingScan
             self.pendingScan = None
         if self.previousReference is None:
-            if self.posture.assessment.result["reason"] == "reference_unstable":
+            if assessment.result["reason"] == "reference_unstable":
                 self.notice = "Scan unstable. Hold still and retry."
             return
-        owner, reference = self.previousReference
-        if self.posture.assessment is not owner:
+
+        owner, saved = self.previousReference
+        if owner is not assessment:
             self.previousReference = None
-        elif owner.capture is None:
-            if owner.reference is None:
-                owner.reference = reference
-                self.notice = "The new reference was unstable. EAMA kept your previous reference."
-            self.previousReference = None
+            return
+        if assessment.capture is not None:
+            return
+        if assessment.reference is None:
+            assessment.reference = saved
+            self.notice = "The new reference was unstable. EAMA kept your previous reference."
+        self.previousReference = None
 
 
 def cameraStatus(session, depthSession=None):
@@ -216,9 +232,36 @@ def previewFrame(image, session, depthSession, anchors, report, flow, monitor):
     }
 
 
+def pendingActions(actions):
+    """Read the controls that arrived since the last frame."""
+    while True:
+        try:
+            yield actions.get_nowait()
+        except Empty:
+            return
+
+
+def trackFrame(model, image, frame, packet, tracking, session, depthSession):
+    from runPose import findPose
+
+    started = monotonic()
+    result = findPose(model, image)
+    inferenceMs = (monotonic() - started) * 1000
+
+    if depthSession is None:
+        session.posture.checkImage(result, frame, monotonic(), inferenceMs)
+        report = tracking.report(result, session.posture, frame, started, inferenceMs)
+    else:
+        report = checkOakFrame(result, packet, session, depthSession, tracking, inferenceMs)
+
+    session.settleReference()
+    anchors = cameraAnchors(result, report["points"])
+    return anchors, report
+
+
 def streamCamera(send, actions, closed, heartbeat, webcam=False):
     from depth import DepthPosture
-    from runPose import findPose, loadPose
+    from runPose import loadPose
     from tracking import Tracking
     from webcam import WebcamPosture, openWebcam, webcamFrames
 
@@ -244,11 +287,7 @@ def streamCamera(send, actions, closed, heartbeat, webcam=False):
             if closed.is_set() or monotonic() - lastHeartbeat > 8:
                 return
 
-            while True:
-                try:
-                    action = actions.get_nowait()
-                except Empty:
-                    break
+            for action in pendingActions(actions):
                 applyAction(action, frame, session, depthSession)
                 monitor.pause()
                 if session.paused:
@@ -260,18 +299,12 @@ def streamCamera(send, actions, closed, heartbeat, webcam=False):
                 continue
 
             image = packet if webcam else packet["rgb"].getCvFrame()
-            anchors = report = None
+            anchors = None
+            report = None
             if not session.paused:
-                started = monotonic()
-                result = findPose(model, image)
-                inferenceMs = (monotonic() - started) * 1000
-                if webcam:
-                    session.posture.checkImage(result, frame, monotonic(), inferenceMs)
-                    report = tracking.report(result, session.posture, frame, started, inferenceMs)
-                else:
-                    report = checkOakFrame(result, packet, session, depthSession, tracking, inferenceMs)
-                session.settleReference()
-                anchors = cameraAnchors(result, report["points"])
+                anchors, report = trackFrame(
+                    model, image, frame, packet, tracking, session, depthSession
+                )
 
             preview = previewFrame(image, session, depthSession, anchors, report, flow, monitor)
             if preview:

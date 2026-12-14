@@ -53,8 +53,13 @@ DEVICE = {
 }
 
 
-def makeExamplePacket(frame, timestamp):
+def makeExamplePacket(frame, timestamp, points=None):
     """Generate one simulated frame with positions in millimeters."""
+    if points is None:
+        points = {}
+        for name, position in LANDMARKS.items():
+            points[name] = {"xyz_mm": list(position), "visibility": 1.0, "valid": True}
+
     return {
         "source_kind": "software",
         "source_session_id": "example-stream",
@@ -67,10 +72,7 @@ def makeExamplePacket(frame, timestamp):
         "coordinate_frame": "desk",
         "units": "mm",
         "movement_probability": None,
-        "landmarks": {
-            name: {"xyz_mm": list(xyz), "visibility": 1.0, "valid": True}
-            for name, xyz in LANDMARKS.items()
-        },
+        "landmarks": points,
     }
 
 
@@ -82,13 +84,12 @@ def runExample():
     frame = 0
     for screenPosition in ([0, 320, 100], [0, 320, 110], [0, 350, 110]):
         engine.device["screen_xyz_mm"] = list(screenPosition)
-        # fresh observations every 0.25 s allow three-second qualification.
+        # Include both endpoints of a three-second wait at four frames per second.
         for _ in range(13):
             timestamp = frame / 4
             frame += 1
-            output = engine.processFrame(
-                makeExamplePacket(frame, timestamp), now=timestamp
-            )
+            packet = makeExamplePacket(frame, timestamp)
+            output = engine.processFrame(packet, now=timestamp)
         records.append(output)
     return records
 

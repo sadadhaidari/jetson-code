@@ -8,7 +8,7 @@ from uuid import uuid4
 
 from landmarks import dot, isFiniteNumber, isVector, subtract
 from .ergonomics import checkScreenPlacement, hasValidViewingSettings, viewingAngle
-from .posture import measurePosture, shoulderDirections
+from .posture import eyeCenter, measurePosture, postureNames, shoulderDirections
 
 
 def validateCalibration(calibration):
@@ -18,18 +18,23 @@ def validateCalibration(calibration):
     for key in ("bands_mm", "uncertainty_mm"):
         if not isinstance(calibration.get(key), dict):
             raise ValueError(key + " must be an object")
-    required = ("id", "model_id", "person_id")
-    if any(
-        not isinstance(calibration.get(key), str) or not calibration[key]
-        for key in required
-    ):
-        raise ValueError("Calibration needs id, model_id and person_id")
+    for key in ("id", "model_id", "person_id"):
+        value = calibration.get(key)
+        if not isinstance(value, str) or not value:
+            raise ValueError("Calibration needs id, model_id and person_id")
+
+    checkPersonSettings(calibration)
+    checkAxisLimits(calibration)
+    checkViewingSettings(calibration)
+    checkPostureSettings(calibration)
+
+
+def checkPersonSettings(calibration):
     if calibration.get("reference_method") != "eye_midpoint":
         raise ValueError("Set a new eye_midpoint reference with both eyes in view.")
-    if not isVector(calibration.get("head_offset_mm")) or not isVector(
-        calibration.get("neutral_head_to_shoulders_mm")
-    ):
-        raise ValueError("Head offset and neutral head-to-shoulder vector are required")
+    for key in ("head_offset_mm", "neutral_head_to_shoulders_mm"):
+        if not isVector(calibration.get(key)):
+            raise ValueError("Head offset and neutral head-to-shoulder vector are required")
     for key in (
         "max_input_age_s",
         "lean_tolerance_mm",
@@ -41,66 +46,65 @@ def validateCalibration(calibration):
     visibility = calibration.get("min_visibility")
     if not isFiniteNumber(visibility) or not 0 <= visibility <= 1:
         raise ValueError("min_visibility must be between 0 and 1")
+
+
+def checkAxisLimits(calibration):
     for axis in "xyz":
-        band = calibration.get("bands_mm", {}).get(axis)
-        uncertainty = calibration.get("uncertainty_mm", {}).get(axis)
-        if (
-            not isFiniteNumber(band)
-            or band <= 0
-            or not isFiniteNumber(uncertainty)
-            or uncertainty < 0
-        ):
-            raise ValueError(
-                "Each axis needs a positive band and nonnegative uncertainty"
-            )
-    distance, angle = calibration.get("distance_mm"), calibration.get("angle_deg")
-    if not hasValidViewingSettings(distance, angle):
-        raise ValueError(
-            "Viewing distance/angle are outside the selected ergonomic ranges"
-        )
+        band = calibration["bands_mm"].get(axis)
+        uncertainty = calibration["uncertainty_mm"].get(axis)
+        validBand = isFiniteNumber(band) and band > 0
+        validUncertainty = isFiniteNumber(uncertainty) and uncertainty >= 0
+        if not validBand or not validUncertainty:
+            raise ValueError("Each axis needs a positive band and nonnegative uncertainty")
+
     axes = calibration.get("enabled_axes")
-    if (
-        not isinstance(axes, list)
-        or not axes
-        or any(
-            not isinstance(axis, str) or axis not in ("x", "y", "z") for axis in axes
-        )
-    ):
-        raise ValueError("enabled_axes must contain x, y and/or z")
+    if not isinstance(axes, list) or not axes:
+        raise ValueError("Enable at least one axis.")
+    for axis in axes:
+        if axis not in ("x", "y", "z"):
+            raise ValueError("Each axis must be x, y or z.")
+
+
+def checkViewingSettings(calibration):
+    distance = calibration.get("distance_mm")
+    angle = calibration.get("angle_deg")
+    if not hasValidViewingSettings(distance, angle):
+        raise ValueError("Viewing distance or angle is outside the selected range.")
+    if "viewing_offset_mm" not in calibration:
+        return
+
+    offset = calibration["viewing_offset_mm"]
+    if not isVector(offset) or offset[2] <= 0:
+        raise ValueError("Saved viewing offset must be finite and in front of the user")
+    if not isclose(hypot(*offset), distance) or not isclose(viewingAngle(offset), angle):
+        raise ValueError("Distance and angle must match the saved XYZ viewing offset")
+
+
+def checkPostureSettings(calibration):
     limits = calibration.get("posture_limits", {})
     if not isinstance(limits, dict):
         raise ValueError("posture_limits must be an object")
-    featureNames = measurePosture({}, None)["values"]
     for name, limit in limits.items():
-        if (
-            name not in featureNames
-            or not isinstance(limit, dict)
-            or not isFiniteNumber(limit.get("enter"))
-            or not isFiniteNumber(limit.get("exit"))
-            or not 0 <= limit["exit"] < limit["enter"]
-        ):
+        if name not in postureNames or not isinstance(limit, dict):
+            raise ValueError("Invalid posture limit for " + str(name))
+        start = limit.get("enter")
+        clear = limit.get("exit")
+        if not isFiniteNumber(start) or not isFiniteNumber(clear):
+            raise ValueError("Each posture limit needs a start and a reset value.")
+        if not 0 <= clear < start:
             raise ValueError("Each posture limit needs 0 <= exit < enter")
-    if "viewing_offset_mm" in calibration:
-        offset = calibration["viewing_offset_mm"]
-        if not isVector(offset) or offset[2] <= 0:
-            raise ValueError(
-                "Saved viewing offset must be finite and in front of the user"
-            )
-        if not isclose(hypot(*offset), distance) or not isclose(viewingAngle(offset), angle):
-            raise ValueError(
-                "Distance and angle must match the saved XYZ viewing offset"
-            )
-    if "posture_reference" in calibration:
-        reference = calibration["posture_reference"]
-        if (
-            not isinstance(reference, dict)
-            or any(not isFiniteNumber(reference.get(k)) for k in featureNames)
-            or type(calibration.get("forward_sign")) not in (int, float)
-            or calibration["forward_sign"] not in (-1, 1)
-        ):
-            raise ValueError(
-                "Posture reference requires six finite features and a forward sign"
-            )
+
+    if "posture_reference" not in calibration:
+        return
+    reference = calibration["posture_reference"]
+    if not isinstance(reference, dict):
+        raise ValueError("Expected a saved posture.")
+    for name in postureNames:
+        if not isFiniteNumber(reference.get(name)):
+            raise ValueError("Missing or invalid reference for " + name)
+    sign = calibration.get("forward_sign")
+    if not isFiniteNumber(sign) or sign not in (-1, 1):
+        raise ValueError("Forward direction must be 1 or -1.")
 
 
 def previewCalibration(points, settings, device):
@@ -109,19 +113,17 @@ def previewCalibration(points, settings, device):
         raise ValueError("bands_mm must be an object")
     headOffset = settings.get("head_offset_mm")
     axes = shoulderDirections(points, 1)
-    measured = measurePosture(points, 1)
-    head = measured["head_xyz_mm"]
+    head = eyeCenter(points)
     sign = None
     if head is not None and axes is not None and isVector(points.get("nose")):
-        direction = dot(subtract(points["nose"], head), axes[1])
+        _, forward = axes
+        direction = dot(subtract(points["nose"], head), forward)
         if abs(direction) >= 1e-9:
             sign = 1 if direction > 0 else -1
     measured = measurePosture(points, sign)
-    viewing = (
-        [a + b for a, b in zip(head, headOffset)]
-        if head is not None and isVector(headOffset)
-        else None
-    )
+    viewing = None
+    if head is not None and isVector(headOffset):
+        viewing = [position + shift for position, shift in zip(head, headOffset)]
     report = checkScreenPlacement(
         viewing, device, settings.get("bands_mm", {}).get("x")
     )
@@ -142,22 +144,13 @@ def capturePersonCalibration(points, settings, device, person_id, confirmations)
         raise ValueError("Adjust placement or supply missing geometry before Save")
     if preview["posture"]["unavailable"]:
         raise ValueError("All five landmarks must be valid when saving a reference")
-    if any(
-        confirmations.get(k) is not True
-        for k in (
-            "supported_posture",
-            "text_readable",
-            "no_glare",
-            "viewing_reference_measured",
-        )
-    ):
-        raise ValueError(
-            "Confirm support, readability, glare and this person's measured viewing-reference offset"
-        )
-    if (
-        not isinstance(device.get("configuration_id"), str)
-        or not device["configuration_id"]
-    ):
+    for item in ("supported_posture", "text_readable", "no_glare", "viewing_reference_measured"):
+        if confirmations.get(item) is not True:
+            raise ValueError(
+                "Confirm support, readability, glare and this person's measured viewing-reference offset"
+            )
+    configuration = device.get("configuration_id")
+    if not isinstance(configuration, str) or not configuration:
         raise ValueError("Device configuration ID is required")
     saved = deepcopy(settings)
     saved.update(

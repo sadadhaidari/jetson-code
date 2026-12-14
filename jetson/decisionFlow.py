@@ -19,10 +19,18 @@ def decisionTrace(engine, packet, now, posture=None):
     device = engine.device
     bands = settings.get("bands_mm", {})
     placement = checkScreenPlacement(position.get("viewing_xyz_mm"), device, bands.get("x"))
-    reminders = [name for name, (_, sent) in engine.reminders.items() if sent]
-    alignment = engine.reminders.get("alignment_reminder")
+    reminders = []
+    for name, (_, sent) in engine.reminders.items():
+        if sent:
+            reminders.append(name)
+
+    alignmentSeconds = None
+    if "alignment_reminder" in engine.reminders:
+        started, _ = engine.reminders["alignment_reminder"]
+        alignmentSeconds = packet["time_s"] - started
+
     return {
-        "alignmentSeconds": packet["time_s"] - alignment[0] if alignment else None,
+        "alignmentSeconds": alignmentSeconds,
         "rgb": lightbar(choice["state"], choice["reason"], reminders, posture),
         "viewing": position.get("viewing_xyz_mm"),
         "landmarks": position.get("landmarks_xyz_mm"),

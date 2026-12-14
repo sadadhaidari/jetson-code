@@ -10,11 +10,11 @@ from landmarks import modelPoints, teamIndices
 
 def movementRows(points):
     """One row per point in the order expected by the movement model."""
-    if not all(points.get(name, {}).get("valid") for name in modelPoints):
-        return None
     rows = []
     for name in modelPoints:
-        point = points[name]
+        point = points.get(name)
+        if not point or not point.get("valid"):
+            return None
         rows.append([point["x"], point["y"], point["depthMm"], point["confidence"]])
     rows = np.asarray(rows, dtype=np.float32)
     if not np.isfinite(rows).all() or (rows[:, 2] <= 0).any():
@@ -38,9 +38,10 @@ class MovementWindow:
     def __init__(self, mean, std):
         self.mean = np.asarray(mean, dtype=np.float32)
         self.std = np.asarray(std, dtype=np.float32)
-        if (self.mean.shape != (18,) or self.std.shape != (18,)
-                or not np.isfinite(self.mean).all() or not np.isfinite(self.std).all()
-                or (self.std <= 0).any()):
+        correctSize = self.mean.shape == (18,) and self.std.shape == (18,)
+        finiteValues = np.isfinite(self.mean).all() and np.isfinite(self.std).all()
+        positiveScales = (self.std > 0).all()
+        if not correctSize or not finiteValues or not positiveScales:
             raise ValueError("Expected 18 finite displacement means and positive scales.")
         self.reset()
 
@@ -63,20 +64,8 @@ class MovementWindow:
             self.reset()
             return None
 
-        # The first three points are the nose and both eyes.
-        face = values[:3, :3]
-        sinceLastFrame = np.zeros_like(face)
-        sinceFifteenFramesAgo = np.zeros_like(face)
-        if self.history:
-            sinceLastFrame = face - self.history[-1]
-        if len(self.history) == 15:
-            sinceFifteenFramesAgo = face - self.history[0]
-        self.history.append(face)
-
-        # Each row has 20 point values and 18 changes in position.
-        changes = np.concatenate([sinceLastFrame.ravel(), sinceFifteenFramesAgo.ravel()])
-        normalized = (changes - self.mean) / self.std
-        self.rows.append(np.concatenate([values.ravel(), normalized]))
+        row = self.frameFeatures(values)
+        self.rows.append(row)
         self.times.append(timestamp)
         self.lastFrame = frame
         self.count += 1
@@ -86,7 +75,23 @@ class MovementWindow:
         duration = timestamp - self.times[0]
         if not 1.85 <= duration <= 2.1:
             return None
-        return np.stack(self.rows)[None, :, :]
+        # One batch contains 60 frames, each with 38 values.
+        return np.stack(self.rows).reshape(1, 60, 38)
+
+    def frameFeatures(self, values):
+        # Track the nose and eyes over one frame and over fifteen frames.
+        face = values[:3, :3]
+        shortChange = np.zeros_like(face)
+        longChange = np.zeros_like(face)
+        if self.history:
+            shortChange = face - self.history[-1]
+        if len(self.history) == 15:
+            longChange = face - self.history[0]
+        self.history.append(face)
+
+        changes = np.concatenate([shortChange.ravel(), longChange.ravel()])
+        normalized = (changes - self.mean) / self.std
+        return np.concatenate([values.ravel(), normalized])
 
     def timeToScore(self):
         """Score every fifth frame once all 60 rows are ready."""
@@ -107,12 +112,18 @@ class Movement:
 
     def update(self, frame, timestamp, points):
         batch = self.window.add(frame, timestamp, points)
-        if len(self.window.rows) < 60 or self.window.timeToScore():
+        if len(self.window.rows) < 60:
             self.score = None
-        if batch is not None:
-            value = self.predict(batch)
-            if value is not None and 0 <= value <= 1:
-                self.score = {"probability": float(value), "frame": frame, "time": timestamp}
+        if not self.window.timeToScore():
+            return self.score
+
+        self.score = None
+        if batch is None:
+            return None
+        probability = self.predict(batch)
+        if probability is None or not 0 <= probability <= 1:
+            return None
+        self.score = {"probability": float(probability), "frame": frame, "time": timestamp}
         return self.score
 
 

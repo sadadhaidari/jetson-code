@@ -39,16 +39,10 @@ class PostureAssessment:
         self.minFrames = minFrames
         self.maxOutlierFraction = maxOutlierFraction
         self.dwellSeconds = dwellSeconds
-        self.reference = None
-        self.capture = None
-        self.stream = None
-        self.lastFrame = None
-        self.lastAt = None
         self.lastView = None
-        self.mode = "model_estimate"
-        self.up = None
         self.timers = {}
         self.alertStarts = {}
+        self.beginStream(None, "model_estimate")
         self.result = self.buildResult("unavailable", "tracking_lost")
 
     def buildResult(self, state, reason, measurements=None, progress=0):
@@ -93,11 +87,10 @@ class PostureAssessment:
         return measurements
 
     def startReference(self, confirmations):
-        if (
-            not isinstance(confirmations, dict)
-            or set(confirmations) != {"supported", "camera_upright"}
-            or any(v is not True for v in confirmations.values())
-        ):
+        required = {"supported", "camera_upright"}
+        if not isinstance(confirmations, dict) or set(confirmations) != required:
+            raise ValueError("Confirm support and an upright level camera")
+        if confirmations["supported"] is not True or confirmations["camera_upright"] is not True:
             raise ValueError("Confirm support and an upright level camera")
         if not self.lastView or self.result["state"] == "unavailable":
             raise ValueError("Fresh landmarks required")
@@ -110,10 +103,7 @@ class PostureAssessment:
         return {"status": "collecting"}
 
     def markUnavailable(self, reason):
-        self.timers.clear()
-        self.alertStarts.clear()
-        if self.capture is not None:
-            self.capture.clear()
+        self.interruptScan()
         self.result = self.buildResult("unavailable", reason)
         return deepcopy(self.result)
 
@@ -133,26 +123,16 @@ class PostureAssessment:
         stream = (session, view.get("source_kind"), mode)
         restarted = self.lastFrame is not None and frame < self.lastFrame
         if stream != self.stream or restarted:
-            self.reference = None
-            self.capture = None
-            self.up = None
-            self.lastFrame = None
-            self.lastAt = None
-            self.timers.clear()
-            self.alertStarts.clear()
-
-        self.stream = stream
-        self.mode = mode
+            self.beginStream(stream, mode)
         if frame == self.lastFrame:
             return self.snapshot(now)
-        if self.lastAt is not None and not 0 <= now - self.lastAt <= 0.5:
-            # A gap interrupts the scan. Keep a finished reference unless the clock restarted.
-            self.timers.clear()
-            self.alertStarts.clear()
-            if self.capture is not None:
-                self.capture.clear()
-            if now < self.lastAt:
+
+        if self.lastAt is not None:
+            gap = now - self.lastAt
+            if gap < 0:
                 self.reference = None
+            if gap < 0 or gap > 0.5:
+                self.interruptScan()
         self.lastFrame = frame
         self.lastAt = now
 
@@ -168,26 +148,42 @@ class PostureAssessment:
             return self.markUnavailable("tracking_lost")
         return self.assessPoints(view, points, now, upCamera)
 
+    def beginStream(self, stream, mode):
+        self.stream = stream
+        self.mode = mode
+        self.lastFrame = None
+        self.lastAt = None
+        self.reference = None
+        self.capture = None
+        self.up = None
+        self.timers.clear()
+        self.alertStarts.clear()
+
+    def interruptScan(self):
+        """Drop an unfinished scan and keep a completed reference."""
+        self.timers.clear()
+        self.alertStarts.clear()
+        if self.capture is not None:
+            self.capture.clear()
+
     def readPoints(self, view, mode):
+        quality = view.get("point_quality")
+        if mode == "depth" and not isinstance(quality, dict):
+            return None
+
         points = {}
         for name in self.landmarks:
             xyz = view["points"].get(name)
             if not isVector(xyz):
                 return None
-            if mode == "depth":
-                quality = view.get("point_quality")
-                if not isinstance(quality, dict) or not validDepth(quality.get(name)):
-                    return None
+            if mode == "depth" and not validDepth(quality.get(name)):
+                return None
             points[name] = xyz
         return points
 
     def assessPoints(self, view, points, now, upCamera):
         if upCamera is not None:
-            if (
-                not isVector(upCamera)
-                or vectorLength(upCamera) < 0.99
-                or vectorLength(upCamera) > 1.01
-            ):
+            if not isVector(upCamera) or not 0.99 <= vectorLength(upCamera) <= 1.01:
                 return self.markUnavailable("camera_orientation_required")
             if self.up is not None and dot(self.up, upCamera) < 0.999:
                 self.reference = None
@@ -219,7 +215,9 @@ class PostureAssessment:
         return self.compareReference(values, now)
 
     def forwardSign(self, points, line, up):
-        right = unitVector(subtract(line, [dot(line, up) * x for x in up]))
+        rise = dot(line, up)
+        vertical = [rise * component for component in up]
+        right = unitVector(subtract(line, vertical))
         # Camera depth increases away from the lens, even when the nose and eyes have equal depth.
         return -1 if crossProduct(right, up)[2] > 0 else 1
 
@@ -284,16 +282,17 @@ class PostureAssessment:
                 return self.markUnavailable("landmark_geometry_changed")
             self.gradeReading(name, reading, now)
 
-        state = "aligned"
-        reason = "within_reference"
+        if self.timers:
+            state = "checking"
+            reason = next(iter(self.timers))
+        else:
+            state = "aligned"
+            reason = "within_reference"
         for name, started in self.timers.items():
             if now - started >= self.dwellSeconds:
                 state = "adjust"
                 reason = name
                 break
-            if state == "aligned":
-                state = "checking"
-                reason = name
         self.result = self.buildResult(state, reason, measurements)
         return deepcopy(self.result)
 

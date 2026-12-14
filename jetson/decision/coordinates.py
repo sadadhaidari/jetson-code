@@ -23,10 +23,7 @@ def projectPixelToCamera(point, intrinsics, rotation, imageSize):
     pixelX = point["x_pixel"]
     pixelY = point["y_pixel"]
     depth = point["depth_mm"]
-    if (
-        not all(isFiniteNumber(value) for value in (pixelX, pixelY, depth))
-        or depth <= 0
-    ):
+    if not isVector([pixelX, pixelY, depth]) or depth <= 0:
         raise ValueError("Valid pixel coordinates and positive optical depth required")
     if not (0 <= pixelX < imageSize[0] and 0 <= pixelY < imageSize[1]):
         raise ValueError("Landmark is outside the image")
@@ -55,15 +52,15 @@ def isRotationMatrix(rotation):
         or not all(isVector(row) for row in rotation)
     ):
         return False
-    # Each row has length one and is perpendicular to the other rows.
-    for rowIndex, row in enumerate(rotation):
-        for otherIndex, other in enumerate(rotation):
-            product = dot(row, other)
-            expected = 1 if rowIndex == otherIndex else 0
-            if not isclose(product, expected, rel_tol=0, abs_tol=1e-6):
-                return False
-    # A determinant of +1 rules out a mirror image.
+    # Each row must have length one. Different rows must be perpendicular.
+    for row in rotation:
+        if not isclose(dot(row, row), 1, rel_tol=0, abs_tol=1e-6):
+            return False
     a, b, c = rotation
+    for left, right in ((a, b), (b, c), (a, c)):
+        if abs(dot(left, right)) > 1e-6:
+            return False
+    # A determinant of +1 rules out a mirror image.
     determinant = dot(a, crossProduct(b, c))
     return isclose(determinant, 1, rel_tol=0, abs_tol=1e-6)
 
@@ -78,55 +75,56 @@ def cameraToDesk(xyz, pose):
 
 
 def getDeskLandmarks(observation, calibration):
-    """Return desk points in mm and a reason for each point that was skipped."""
+    """Keep each usable point and explain why the others were skipped."""
+    minimum = calibration.get("min_visibility")
+    if not isFiniteNumber(minimum) or not 0 <= minimum <= 1:
+        return {}, {"all": "visibility_limit_missing"}
+
     points = {}
     rejected = {}
-    visibilityLimit = calibration.get("min_visibility")
-    if not isFiniteNumber(visibilityLimit) or not 0 <= visibilityLimit <= 1:
-        return points, {"all": "visibility_limit_missing"}
     for name, point in observation["landmarks"].items():
         try:
-            if not isinstance(point, dict):
-                raise ValueError("Landmark must be an object")
-            if point.get("valid") is not True and point.get("status") != "available":
-                raise ValueError("Landmark is not valid")
-            visibility = point.get("visibility")
-            if (
-                not isFiniteNumber(visibility)
-                or not visibilityLimit <= visibility <= 1
-            ):
-                raise ValueError("Visibility is missing or below the configured limit")
-            frame = observation["coordinate_frame"]
-            if frame == "pixels":
-                sync = observation.get("rgb_depth_delta_ms")
-                limit = calibration.get("max_sync_delta_ms")
-                if (
-                    not isFiniteNumber(sync)
-                    or not isFiniteNumber(limit)
-                    or limit < 0
-                    or abs(sync) > limit
-                ):
-                    raise ValueError("RGB/depth synchronization is not confirmed")
-                xyz = projectPixelToCamera(
-                    point,
-                    calibration["intrinsics"],
-                    observation["rotation"],
-                    observation["image_size"],
-                )
-            else:
-                xyz = point.get("xyz_mm")
-                if observation["units"] != "mm" or not isVector(xyz):
-                    raise ValueError("Metric XYZ requires finite mm coordinates")
-            if frame in ("pixels", "camera"):
-                pose = observation.get("camera_pose")
-                if not isinstance(pose, dict) or pose.get("valid") is not True:
-                    raise ValueError("Current camera-to-desk pose is missing")
-                xyz = cameraToDesk(xyz, pose)
-            elif frame != "desk":
-                raise ValueError("Unknown coordinate frame")
-            if not isVector(xyz):
-                raise ValueError("Coordinate conversion produced invalid XYZ")
-            points[name] = list(xyz)
+            checkVisibility(point, minimum)
+            points[name] = deskPosition(point, observation, calibration)
         except (KeyError, TypeError, ValueError) as error:
             rejected[name] = str(error)
     return points, rejected
+
+
+def checkVisibility(point, minimum):
+    if not isinstance(point, dict):
+        raise ValueError("Landmark must be an object")
+    if point.get("valid") is not True and point.get("status") != "available":
+        raise ValueError("Landmark is not valid")
+    visibility = point.get("visibility")
+    if not isFiniteNumber(visibility) or not minimum <= visibility <= 1:
+        raise ValueError("Visibility is missing or below the configured limit")
+
+
+def deskPosition(point, observation, calibration):
+    frame = observation["coordinate_frame"]
+    if frame == "pixels":
+        gap = observation.get("rgb_depth_delta_ms")
+        limit = calibration.get("max_sync_delta_ms")
+        if not isFiniteNumber(gap) or not isFiniteNumber(limit) or abs(gap) > limit:
+            raise ValueError("RGB/depth synchronization is not confirmed")
+        xyz = projectPixelToCamera(
+            point, calibration["intrinsics"], observation["rotation"], observation["image_size"]
+        )
+    else:
+        xyz = point.get("xyz_mm")
+        if observation["units"] != "mm" or not isVector(xyz):
+            raise ValueError("Metric XYZ requires finite mm coordinates")
+
+    if frame == "desk":
+        return list(xyz)
+    if frame not in ("pixels", "camera"):
+        raise ValueError("Unknown coordinate frame")
+
+    pose = observation.get("camera_pose")
+    if not isinstance(pose, dict) or pose.get("valid") is not True:
+        raise ValueError("Current camera-to-desk pose is missing")
+    position = cameraToDesk(xyz, pose)
+    if not isVector(position):
+        raise ValueError("Coordinate conversion produced invalid XYZ")
+    return position

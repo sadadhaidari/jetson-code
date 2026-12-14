@@ -69,7 +69,8 @@ def showPreview(frames, title, drawFrame, onKey=None):
 
             key = cv2.waitKey(10)
             windowClosed = cv2.getWindowProperty(title, cv2.WND_PROP_VISIBLE) < 1
-            if key in (ord("q"), 27) or windowClosed:
+            pressedEscape = key == 27
+            if windowClosed or pressedEscape or key == ord("q"):
                 break
             if onKey is not None:
                 onKey(key)
@@ -114,11 +115,12 @@ def showVideo(videoPath):
             raise RuntimeError(f"Cannot read video: {videoPath}")
 
         poseModel = YOLO("yolo11n-pose.pt")
-        showPreview(
-            chain((firstFrame,), frames),
-            "YOLO Pose Replay",
-            lambda frame: findPose(poseModel, frame).plot(),
-        )
+        def drawVideoFrame(frame):
+            result = findPose(poseModel, frame)
+            return result.plot()
+
+        allFrames = chain([firstFrame], frames)
+        showPreview(allFrames, "YOLO Pose Replay", drawVideoFrame)
     finally:
         video.release()
 
@@ -143,17 +145,19 @@ def main():
     if args.depth and not args.oak:
         parser.error("--depth requires --oak.")
 
+    if args.image is not None:
+        if not args.image.is_file():
+            parser.error(f"Image file does not exist: {args.image}")
+        outputPath = args.output or Path("pose.jpg")
+        if args.image.resolve() == outputPath.resolve():
+            parser.error("Choose a different file for the output.")
+
     try:
         if args.oak:
             showOak(args.depth)
         elif args.video is not None:
             showVideo(args.video)
         else:
-            if not args.image.is_file():
-                parser.error(f"Image file does not exist: {args.image}")
-            outputPath = args.output or Path("pose.jpg")
-            if args.image.resolve() == outputPath.resolve():
-                parser.error("Choose a different file for the output.")
             saveImagePose(args.image, outputPath)
     except RuntimeError as error:
         parser.exit(1, f"{error}\n")

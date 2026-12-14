@@ -126,7 +126,12 @@ def boundScreenTarget(desired, device):
         if not isVector(limits, 2) or limits[0] > limits[1]:
             return None, "travel_limits_missing:" + axis
         lower, upper = limits
-        target.append(min(upper, max(lower, desired[index])))
+        position = desired[index]
+        if position < lower:
+            position = lower
+        elif position > upper:
+            position = upper
+        target.append(position)
     return target, None
 
 
@@ -137,9 +142,11 @@ def checkTravel(calculation, device):
     if reason:
         return reason
     calculation["bounded_xyz_mm"] = bounded
-    calculation["limited_axes"] = [
-        axis for i, axis in enumerate("xyz") if bounded[i] != desired[i]
-    ]
+    limitedAxes = []
+    for axis, target, requested in zip("xyz", bounded, desired):
+        if target != requested:
+            limitedAxes.append(axis)
+    calculation["limited_axes"] = limitedAxes
     calculation["residual_at_bounds_mm"] = subtract(desired, bounded)
     for axis, value in zip("xyz", device["screen_xyz_mm"]):
         low, high = device["travel_mm"][axis]
@@ -154,14 +161,14 @@ def scoreAxes(positionError, calibration):
     for index, axis in enumerate("xyz"):
         band = calibration.get("bands_mm", {}).get(axis)
         allowance = calibration.get("uncertainty_mm", {}).get(axis)
-        if (
-            not isFiniteNumber(band)
-            or band <= 0
-            or not isFiniteNumber(allowance)
-            or allowance < 0
-        ):
+        validBand = isFiniteNumber(band) and band > 0
+        validAllowance = isFiniteNumber(allowance) and allowance >= 0
+        if not validBand or not validAllowance:
             return {}, "band_or_uncertainty_missing:" + axis
-        remaining = max(0, abs(positionError[index]) - allowance)
+
+        # A score above one means the error exceeds the allowed distance.
+        distance = abs(positionError[index])
+        remaining = max(0, distance - allowance)
         scores[axis] = remaining / band
     return scores, None
 

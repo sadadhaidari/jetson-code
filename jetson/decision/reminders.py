@@ -12,13 +12,46 @@ lightColors = {
 
 def lightbar(state, reason, events, posture=None):
     """Keep the bar warm white unless a move or a sustained posture reminder is due."""
-    signal = "neutral"
-    if reason not in ("person_not_tracked", "stale_input", "stale_capture", "duplicate_or_out_of_order"):
-        if posture == "adjust" or any(event != "alignment_reminder" for event in events):
-            signal = "reminder"
-        elif state == "candidate_ready":
-            signal = "move"
-    return {"signal": signal, "color_rgb": list(lightColors[signal]), "pattern": "steady", "events": list(events)}
+    lostFrame = reason in (
+        "person_not_tracked", "stale_input", "stale_capture", "duplicate_or_out_of_order"
+    )
+    postureWarning = any(event != "alignment_reminder" for event in events)
+    if lostFrame:
+        signal = "neutral"
+    elif posture == "adjust" or postureWarning:
+        signal = "reminder"
+    elif state == "candidate_ready":
+        signal = "move"
+    else:
+        signal = "neutral"
+
+    return {
+        "signal": signal,
+        "color_rgb": list(lightColors[signal]),
+        "pattern": "steady",
+        "events": list(events),
+    }
+
+
+def activeReminders(calculation, calibration):
+    """Give each problem one timer, even if two posture checks detect it."""
+    active = []
+    flags = calculation.get("posture_flags", {})
+    for name, state in flags.items():
+        if state == "outside_reference":
+            active.append(name + "_reminder")
+
+    posture = calculation.get("posture")
+    if posture == "forward_offset" and "head_forward_mm" not in flags:
+        active.append("posture_reminder")
+    if posture == "side_offset" and "head_side_mm" not in flags:
+        active.append("posture_reminder")
+
+    sideError = calculation.get("error_xyz_mm", [0, 0, 0])[0]
+    sideLimit = calibration.get("bands_mm", {}).get("x")
+    if isFiniteNumber(sideLimit) and sideLimit > 0 and abs(sideError) > sideLimit:
+        active.append("alignment_reminder")
+    return active
 
 
 def updateReminders(calculation, timestamp, calibration, history):
@@ -26,35 +59,17 @@ def updateReminders(calculation, timestamp, calibration, history):
     delay = calibration.get("reminder_seconds")
     if not isFiniteNumber(delay) or delay <= 0:
         return []
-    events = []
-    flags = calculation.get("posture_flags", {})
-    conditions = {
-        name + "_reminder": state == "outside_reference"
-        for name, state in flags.items()
-    }
-    fallbackFeature = {
-        "forward_offset": "head_forward_mm",
-        "side_offset": "head_side_mm",
-    }.get(calculation.get("posture"))
-    # Avoid a second warning for the same lean.
-    conditions["posture_reminder"] = (
-        fallbackFeature is not None and fallbackFeature not in flags
-    )
 
-    error = calculation.get("error_xyz_mm", [0, 0, 0])
-    band = calibration.get("bands_mm", {}).get("x")
-    conditions["alignment_reminder"] = (
-        isFiniteNumber(band) and band > 0 and abs(error[0]) > band
-    )
+    active = activeReminders(calculation, calibration)
     for event in list(history):
-        if event not in conditions:
+        if event not in active:
             del history[event]
-    for event, active in conditions.items():
-        if not active:
-            history.pop(event, None)
+
+    events = []
+    for event in active:
+        started, alreadySent = history.setdefault(event, (timestamp, False))
+        if alreadySent or timestamp - started < delay:
             continue
-        started, emitted = history.setdefault(event, (timestamp, False))
-        if not emitted and timestamp - started >= delay:
-            events.append(event)
-            history[event] = (started, True)
+        events.append(event)
+        history[event] = (started, True)
     return events

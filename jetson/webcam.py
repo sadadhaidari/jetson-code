@@ -17,7 +17,11 @@ def openWebcam():
     devices = sorted(Path("/dev/v4l/by-id").glob("usb-*-video-index0"))
     if not devices:
         raise RuntimeError("Connect a USB webcam to the Jetson.")
-    device = next((path for path in devices if "EMEET" in path.name), devices[0])
+    device = devices[0]
+    for cameraPath in devices:
+        if "EMEET" in cameraPath.name:
+            device = cameraPath
+            break
     camera = cv2.VideoCapture(str(device), cv2.CAP_V4L2)
     try:
         if not camera.isOpened():
@@ -63,15 +67,23 @@ class ImageAssessment(PostureAssessment):
     def measure(points, up, width, sign):
         left, right = points["left_shoulder"], points["right_shoulder"]
         leftEye, rightEye = points["left_eye"], points["right_eye"]
-        span = hypot(left[0] - right[0], left[1] - right[1])
+        shoulderWidth = left[0] - right[0]
+        shoulderRise = left[1] - right[1]
+        span = hypot(shoulderWidth, shoulderRise)
         if width <= 0 or not 0.65 <= span / width <= 1.35:
             raise ValueError("Shoulder width changed")
-        if leftEye[0] <= rightEye[0] or left[0] <= right[0]:
+
+        eyeWidth = leftEye[0] - rightEye[0]
+        eyeRise = leftEye[1] - rightEye[1]
+        if eyeWidth <= 0 or shoulderWidth <= 0:
             raise ValueError("Face the camera")
+
+        shoulderCenter = (left[0] + right[0]) / 2
+        eyeCenter = (leftEye[0] + rightEye[0]) / 2
         return {
-            "head_side_ratio": (left[0] + right[0] - leftEye[0] - rightEye[0]) / (2 * width),
-            "head_roll_deg": degrees(atan2(leftEye[1] - rightEye[1], leftEye[0] - rightEye[0])),
-            "shoulder_tilt_deg": degrees(atan2(left[1] - right[1], left[0] - right[0])),
+            "head_side_ratio": (shoulderCenter - eyeCenter) / width,
+            "head_roll_deg": degrees(atan2(eyeRise, eyeWidth)),
+            "shoulder_tilt_deg": degrees(atan2(shoulderRise, shoulderWidth)),
         }
 
 
@@ -86,7 +98,9 @@ class WebcamPosture(DepthPosture):
             self.readyAt = None
             return
         keypoints = result.keypoints.data[0].cpu().numpy()
-        points = {name: [x, y, 0] for name, x, y, _ in imageLandmarks(keypoints, result.orig_shape)}
+        points = {}
+        for name, x, y, _ in imageLandmarks(keypoints, result.orig_shape):
+            points[name] = [x, y, 0]  # The webcam measures only x and y.
         view = {
             "source_session_id": "usb",
             "source_kind": "webcam",

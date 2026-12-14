@@ -5,19 +5,19 @@ import numpy as np
 
 from depth import DepthPosture
 from movement import Movement, MovementWindow, threadingInput
+from poseFixtures import yoloResult
 from tracking import Tracking
 
 
 class IntegrationTests(unittest.TestCase):
     def setUp(self):
         # YOLO rows 3 and 4 are ears. Only the five named points enter the model.
-        self.result = MagicMock(orig_shape=(480, 640))
-        self.result.keypoints.__len__.return_value = 1
-        self.result.keypoints.data[0].cpu().numpy.return_value = [
+        rows = [
             [320, 210, .95], [352, 180, .95], [288, 180, .95],
             [375, 210, .90], [265, 210, .90],
             [460, 320, .95], [180, 320, .95],
         ]
+        self.result = yoloResult(rows, shape=(480, 640))
         self.depth = np.full((480, 640), 650, dtype=np.uint16)
         self.camera = DepthPosture([[600, 0, 320], [0, 600, 240], [0, 0, 1]])
         self.predict = MagicMock(return_value=.75)
@@ -28,7 +28,9 @@ class IntegrationTests(unittest.TestCase):
     def frame(self, number, gapMs=2):
         now = number / 30
         self.camera.checkPose(self.result, self.depth, number, 10, now)
-        return self.tracking.report(self.result, self.camera, number, now, 8, gapMs, 10)
+        return self.tracking.report(
+            self.result, self.camera, number, now, inferenceMs=8, gapMs=gapMs, ageMs=10
+        )
 
     def testDepthToMovement(self):
         self.depth[205:216, 315:326] = 620
@@ -39,11 +41,13 @@ class IntegrationTests(unittest.TestCase):
             "nose", "leftEye", "rightEye", "leftShoulder", "rightShoulder"
         ])
         self.assertEqual(report["points"]["nose"]["xyzMm"], [0, -31, 620])
-        batch, = self.predict.call_args.args
+        batch = self.predict.call_args.args[0]
         self.assertEqual(batch.shape, (1, 60, 38))
         self.assertEqual(batch.dtype, np.float32)
-        np.testing.assert_allclose(batch[0, -1, :4], [.5, .4375, 620, .95])
-        np.testing.assert_array_equal(batch[0, -1, 2:20:4], [620, 650, 650, 650, 650])
+        lastFrame = batch[0, -1]
+        points = lastFrame[:20].reshape(5, 4)
+        np.testing.assert_allclose(points[0], [.5, .4375, 620, .95])
+        np.testing.assert_array_equal(points[:, 2], [620, 650, 650, 650, 650])
         self.assertEqual(report["advice"], {"probability": .75, "frame": 60, "time": 2})
 
         late = self.frame(61, gapMs=6)

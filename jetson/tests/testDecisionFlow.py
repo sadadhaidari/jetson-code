@@ -147,20 +147,42 @@ class CameraSimulationTests(unittest.TestCase):
              posture="aligned", cameraY=0):
         self.frame += 1
         points = {}
-        for name, (x, y, z) in seatedPose("neutral").items():
-            shoulder = "shoulder" in name
-            scale = 650 / (650 + depth + (0 if shoulder else lean))
-            x = (x - 40 + (0 if shoulder else side)) * scale
-            y = cameraY + (y + 135 - height) * scale
-            key, _, suffix = name.partition("_")
-            points[key + suffix.title()] = {
-                "x": .5 + x / 640, "y": .5 + y / 360, "confidence": .98,
-                "valid": stereo, "xyzMm": [x, y, z + depth] if stereo else None,
-            }
-        report = {"points": {} if lost else points, "paired": stereo, "ageMs": age,
-                  "distance": {"eyePixels": 64, "imageMm": 650}, "frame": self.frame}
+        if not lost:
+            points = self.cameraPoints(height, depth, lean, side, stereo, cameraY)
+        report = {
+            "points": points,
+            "paired": stereo,
+            "ageMs": age,
+            "distance": {"eyePixels": 64, "imageMm": 650},
+            "frame": self.frame,
+        }
         status = {"capturing": scanning, "hasReference": not scanning, "posture": posture}
-        return self.monitor.update(report, (360, 640), status, self.scan, self.frame / 10, 0 if lost else self.frame)
+        now = self.frame / 10
+        scanFrames = 0 if lost else self.frame
+        return self.monitor.update(report, (360, 640), status, self.scan, now, scanFrames)
+
+    def cameraPoints(self, height, depth, lean, side, stereo, cameraY):
+        points = {}
+        for name, (x, y, z) in seatedPose("neutral").items():
+            distance = 650 + depth
+            horizontal = x - 40
+            if "shoulder" not in name:
+                distance += lean
+                horizontal += side
+
+            scale = 650 / distance
+            x = horizontal * scale
+            y = cameraY + (y + 135 - height) * scale
+            first, _, second = name.partition("_")
+            label = first + second.title()
+            points[label] = {
+                "x": 0.5 + x / 640,
+                "y": 0.5 + y / 360,
+                "confidence": 0.98,
+                "valid": stereo,
+                "xyzMm": [x, y, z + depth] if stereo else None,
+            }
+        return points
 
     def testWaitMoveThenCooldown(self):
         for _ in range(25):
@@ -255,7 +277,9 @@ class CameraSimulationTests(unittest.TestCase):
 
     def testChangingHeightAndDepth(self):
         for frame in range(75):
-            trace = self.step(height=44 + 5 * sin(frame * .5), depth=54 + 25 * sin(frame * .6))
+            height = 44 + 5 * sin(frame * 0.5)
+            depth = 54 + 25 * sin(frame * 0.6)
+            trace = self.step(height=height, depth=depth)
             if trace["target"]:
                 self.assertGreaterEqual(trace["seconds"], 3)
         self.assertNotEqual(trace["screen"], trace["home"])
@@ -263,7 +287,9 @@ class CameraSimulationTests(unittest.TestCase):
 
     def testShortShoulderJitterAndRisingHead(self):
         for frame in range(56):
-            trace = self.step(height=38 + .5 * frame, side=23 if frame % 14 < 3 else 0)
+            briefLean = frame % 14 < 3
+            side = 23 if briefLean else 0
+            trace = self.step(height=38 + 0.5 * frame, side=side)
         self.assertGreater(trace["screen"][1], 338)
         self.assertEqual(trace["moveStart"], trace["home"])
 

@@ -2,7 +2,7 @@
 
 from copy import deepcopy
 
-from landmarks import isFiniteNumber
+from landmarks import isFiniteNumber, subtract
 from .reminders import lightbar
 
 
@@ -15,12 +15,14 @@ def getFreshnessError(observation, now, maxAgeSeconds):
         return "source_clock_mapping_missing"
     if not 0 <= now - observation["time_s"] <= maxAgeSeconds:
         return "stale_input"
-    if not simulated:
-        if observation["capture_clock"] != "local_monotonic":
-            return "capture_clock_mapping_missing"
-        captured = observation["capture_time_s"]
-        if not isFiniteNumber(captured) or not 0 <= now - captured <= maxAgeSeconds:
-            return "stale_capture"
+    if simulated:
+        return None
+
+    if observation["capture_clock"] != "local_monotonic":
+        return "capture_clock_mapping_missing"
+    captured = observation["capture_time_s"]
+    if not isFiniteNumber(captured) or not 0 <= now - captured <= maxAgeSeconds:
+        return "stale_capture"
     return None
 
 
@@ -88,7 +90,8 @@ def buildOutputPacket(
     residual = None
     if target is not None:
         # This gap assumes the screen reaches its target.
-        residual = [a - b for a, b in zip(screen, target)]
+        residual = subtract(screen, target)
+    validation = "rejected" if calculation.get("blockers") else "accepted"
     return {
         "schema_version": 1,
         "packet_id": sequence,
@@ -98,9 +101,7 @@ def buildOutputPacket(
         "units": "mm",
         "receipt": {
             "received_at": observation["received_at"],
-            "validation_status": "rejected"
-            if calculation.get("blockers")
-            else "accepted",
+            "validation_status": validation,
         },
         "input": observation,
         "calculations": calculation,
@@ -139,20 +140,28 @@ def buildOutputPacket(
 
 def readSubsystemOutput(packet, subsystem):
     """Copy one output and identify which frame it came from."""
+    receipt = makeReceipt(packet, subsystem)
+    return deepcopy(packet[subsystem]), receipt
+
+
+def makeReceipt(packet, subsystem):
     if subsystem not in ("motors", "rgb", "pc"):
         raise ValueError("Unknown subsystem")
-    receipt = {
-        key: packet[key] for key in ("packet_id", "source_session_id", "source_frame")
+    return {
+        "packet_id": packet["packet_id"],
+        "source_session_id": packet["source_session_id"],
+        "source_frame": packet["source_frame"],
+        "subsystem": subsystem,
+        "status": "received",
     }
-    receipt.update(subsystem=subsystem, status="received")
-    return deepcopy(packet[subsystem]), receipt
 
 
 def receiptMatches(packet, receipt, subsystem):
     if not isinstance(receipt, dict):
         return False
-    _, expected = readSubsystemOutput(packet, subsystem)
-    return all(
-        type(receipt.get(key)) is type(value) and receipt.get(key) == value
-        for key, value in expected.items()
-    )
+    expected = makeReceipt(packet, subsystem)
+    for key, value in expected.items():
+        actual = receipt.get(key)
+        if type(actual) is not type(value) or actual != value:
+            return False
+    return True

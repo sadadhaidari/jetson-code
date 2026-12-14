@@ -3,6 +3,7 @@
 import math
 
 maxPairGapMs = 5
+assumedEyeSpacingMm = 63
 
 # Calum's input order. YOLO uses different indices for the same five points.
 landmarkIndices = {
@@ -52,8 +53,11 @@ def validDepth(quality):
         return False
     fraction = quality.get("valid_fraction")
     spread = quality.get("mad_mm")
-    return (isFiniteNumber(fraction) and 0.5 < fraction <= 1
-            and isFiniteNumber(spread) and 0 <= spread <= 30)
+    if not isFiniteNumber(fraction) or not isFiniteNumber(spread):
+        return False
+    enoughPixels = 0.5 < fraction <= 1
+    consistentDepth = 0 <= spread <= 30
+    return enoughPixels and consistentDepth
 
 
 # x and y are fractions of the image. xyzMm is [right, down, forward] from the camera.
@@ -126,12 +130,12 @@ def angleDegrees(a, b):
 
 def measureHeadFeatures(points, up, width, forwardSign):
     """Use the saved shoulder width for distances and degrees for angles."""
-    if (
-        not all(isVector(points.get(k)) for k in landmarkIndices)
-        or not isFiniteNumber(width)
-        or width <= 0
-    ):
+    if not isFiniteNumber(width) or width <= 0:
         raise ValueError("Required landmarks unavailable")
+    for name in landmarkIndices:
+        if not isVector(points.get(name)):
+            raise ValueError("Required landmarks unavailable")
+
     up = unitVector(up)
     shoulderCenter = midpoint(points["left_shoulder"], points["right_shoulder"])
     shoulderLine = subtract(points["right_shoulder"], points["left_shoulder"])
@@ -151,7 +155,8 @@ def measureHeadFeatures(points, up, width, forwardSign):
         raise ValueError("Degenerate head landmarks")
     eyeRise = dot(eyes, up)
     eyesFlat = subtract(eyes, [eyeRise * x for x in up])
-    if dot(eyes, right) <= 0:
+    eyeWidth = dot(eyes, right)
+    if eyeWidth <= 0:
         raise ValueError("Eye order does not match the shoulders")
     faceRight = dot(face, right)
     faceForward = dot(face, forward)
@@ -162,5 +167,5 @@ def measureHeadFeatures(points, up, width, forwardSign):
         "head_side_ratio": dot(offset, right) / width,
         "head_roll_deg": angleDegrees(eyeRise, vectorLength(eyesFlat)),
         "head_pitch_deg": angleDegrees(dot(face, up), faceFlatLength),
-        "head_yaw_deg": angleDegrees(-dot(eyes, forward), dot(eyes, right)),
+        "head_yaw_deg": angleDegrees(-dot(eyes, forward), eyeWidth),
     }

@@ -5,43 +5,44 @@ from unittest.mock import Mock, patch
 import numpy as np
 
 from depth import DepthPosture, depthAt, depthLandmarks
-from hubSession import cameraAnchors
-from tracking import Tracking
+from hubSession import cameraAnchors, cameraStatus, postureReadings, TrackingSession
+from poseFixtures import yoloResult
+from postureAssessment import PostureAssessment
+from webcam import ImageAssessment, WebcamPosture
+from tracking import Tracking, eyeDistance
 from landmarks import cameraPoints, modelPoints, validDepth
 from movement import loadMovement, MovementWindow
 
 
 def sample(frame):
-    return {
-        name: {"x": 0.2 + i * 0.1, "y": 0.25, "depthMm": 600 + frame + i,
-               "confidence": 0.95, "valid": True}
-        for i, name in enumerate(modelPoints)
-    }
+    points = {}
+    for index, name in enumerate(modelPoints):
+        points[name] = {
+            "x": 0.2 + index * 0.1,
+            "y": 0.25,
+            "depthMm": 600 + frame + index,
+            "confidence": 0.95,
+            "valid": True,
+        }
+    return points
 
 
 class TrackingTests(unittest.TestCase):
     def testOptionalEarsStayOutOfControlPoints(self):
-        row = Mock()
-        row.cpu.return_value.numpy.return_value = [[0, 0, 0]] * 3 + [[60, 20, .95], [40, 20, .2]]
-        keys = Mock(data=[row])
-        keys.__len__ = lambda self: 1
-        result = SimpleNamespace(keypoints=keys, orig_shape=(50, 100))
+        rows = [[0, 0, 0]] * 3 + [[60, 20, .95], [40, 20, .2]]
+        result = yoloResult(rows, shape=(50, 100))
         points = sample(1)
         preview = cameraAnchors(result, points)
         self.assertEqual(preview["leftEar"], [.6, .4])
         self.assertNotIn("rightEar", preview)
         self.assertEqual(tuple(points), modelPoints)
-        keys.__len__ = lambda self: 2
+        result.keypoints.__len__.return_value = 2
         self.assertNotIn("leftEar", cameraAnchors(result, points))
-
 
     @patch("tracking.loadMovement", return_value=None)
     def testFreshFrames(self, load):
-        row = Mock()
-        row.cpu.return_value.numpy.return_value = [[10, 10, 0.95]] * 7
-        keys = Mock(data=[row])
-        keys.__len__ = lambda self: 1
-        result = SimpleNamespace(keypoints=keys, orig_shape=(21, 21))
+        rows = [[10, 10, 0.95]] * 7
+        result = yoloResult(rows, shape=(21, 21))
         posture = DepthPosture(np.eye(3))
         posture.checkPose(result, np.full((21, 21), 650, dtype=np.uint16), 1, 10, 1)
         oak = Tracking("test", False)
@@ -51,23 +52,22 @@ class TrackingTests(unittest.TestCase):
         late = oak.report(result, posture, 2, 2, 10, 6, 12)
         self.assertFalse(late["paired"])
         self.assertIsNone(late["points"]["nose"]["depthMm"])
-        self.assertEqual(oak.report(result, posture, 3, 3, 10, 4, 550)["points"], {})
-        webcam = Tracking("test", True)
-        self.assertEqual(webcam.report(result, posture, 4, 4, 560)["points"], {})
-        keys.__len__ = lambda self: 2
-        self.assertEqual(webcam.report(result, posture, 5, 5, 10)["points"], {})
+        stale = oak.report(result, posture, 3, 3, inferenceMs=10, gapMs=4, ageMs=550)
+        self.assertEqual(stale["points"], {})
+
+        webcam = Tracking("test", webcam=True)
+        slow = webcam.report(result, posture, 4, 4, inferenceMs=560)
+        self.assertEqual(slow["points"], {})
+        result.keypoints.__len__.return_value = 2
+        twoPeople = webcam.report(result, posture, 5, 5, inferenceMs=10)
+        self.assertEqual(twoPeople["points"], {})
 
     def testShoulderOnlyDetectionDoesNotDrawAPerson(self):
-        row = Mock()
-        row.cpu.return_value.numpy.return_value = [[0, 0, 0]] * 5 + [[300, 230, .85], [268, 232, .88]]
-        keys = Mock(data=[row])
-        keys.__len__ = lambda self: 1
-        result = SimpleNamespace(keypoints=keys, orig_shape=(360, 640))
+        rows = [[0, 0, 0]] * 5 + [[300, 230, .85], [268, 232, .88]]
+        result = yoloResult(rows)
         self.assertEqual(cameraPoints(result, None, False), {})
 
     def testImageDepthDoesNotDependOnStereo(self):
-        from tracking import eyeDistance
-
         points = {"leftEye": {"x": .55}, "rightEye": {"x": .45}, "nose": {"x": .5}}
         for point in points.values():
             point.update(y=.4, confidence=.95, valid=True, depthMm=590)
@@ -103,16 +103,10 @@ class TrackingTests(unittest.TestCase):
         self.assertEqual(warning.call_count, 2)
 
     def testWebcamNeedsAllFive(self):
-        from webcam import WebcamPosture
-
-        row = Mock()
-        keys = Mock(data=[row])
-        keys.__len__ = lambda self: 1
-        result = SimpleNamespace(keypoints=keys, orig_shape=(360, 640))
         camera = WebcamPosture()
         rows = [[320, 130, 1], [350, 100, 1], [290, 100, 1],
                 [390, 120, 0], [250, 120, 0], [430, 240, 1], [210, 240, 1]]
-        row.cpu.return_value.numpy.return_value = rows
+        result = yoloResult(rows)
         camera.checkImage(result, 1, 1)
         self.assertEqual(camera.assessment.result["state"], "uncalibrated")
         for frame, index in enumerate((0, 1, 2, 5, 6), 2):
@@ -122,18 +116,11 @@ class TrackingTests(unittest.TestCase):
             rows[index][2] = 1
 
     def testReferenceSurvivesTrackingLoss(self):
-        from webcam import WebcamPosture
-        from hubSession import TrackingSession
-
         camera = WebcamPosture()
         session = TrackingSession(camera)
-        row = Mock()
-        keys = Mock(data=[row])
-        keys.__len__ = lambda self: 1
-        result = SimpleNamespace(keypoints=keys, orig_shape=(360, 640))
         points = [[320, 130, 1], [350, 100, 1], [290, 100, 1],
                   [0, 0, 0], [0, 0, 0], [430, 240, 1], [210, 240, 1]]
-        row.cpu.return_value.numpy.return_value = points
+        result = yoloResult(points)
 
         def frame(i):
             camera.checkImage(result, i, i / 30)
@@ -150,12 +137,12 @@ class TrackingTests(unittest.TestCase):
         self.assertIsNotNone(saved)
         self.assertEqual(session.status()["posture"], "aligned")
         for i, count in enumerate([0, 2, 0], 243):
-            keys.__len__ = lambda self: count
+            result.keypoints.__len__.return_value = count
             state = frame(i)
             self.assertTrue(state["hasReference"])
             self.assertIsNone(state["readings"])
             self.assertFalse(state["ready"])
-        keys.__len__ = lambda self: 1
+        result.keypoints.__len__.return_value = 1
         self.assertEqual(frame(246)["posture"], "aligned")
         session.apply("pause")
         session.apply("resume")
@@ -172,12 +159,11 @@ class TrackingTests(unittest.TestCase):
         self.assertFalse(TrackingSession(WebcamPosture()).status()["hasReference"])
 
     def testDepthScoresRequireTheSameScan(self):
-        from hubSession import cameraStatus, TrackingSession
-
         image = TrackingSession(Mock())
         depth = TrackingSession(Mock())
         for session, unit in [(image, "percent"), (depth, "mm")]:
-            session.status = lambda unit=unit: {"posture": "aligned", "readings": {"unit": unit}}
+            status = {"posture": "aligned", "readings": {"unit": unit}}
+            session.status = status.copy
             assessment = session.posture.assessment
             assessment.result = {"reason": "within_reference"}
             assessment.capture = None
@@ -207,9 +193,6 @@ class TrackingTests(unittest.TestCase):
         self.assertIsNone(camera.readyAt)
 
     def testBriefTiltsDoNotBuildUpToAWarning(self):
-        from postureAssessment import PostureAssessment
-        from hubSession import postureReadings
-
         engine = PostureAssessment()
         neutral = {name: 0 for name in engine.postureChecks}
         engine.reference = {"width": 400, "values": neutral}
@@ -226,9 +209,6 @@ class TrackingTests(unittest.TestCase):
         self.assertFalse(engine.alertStarts)
 
     def testPostureScores(self):
-        from postureAssessment import PostureAssessment
-        from hubSession import postureReadings
-
         engine = PostureAssessment()
         neutral = {name: 0 for name in engine.postureChecks}
         engine.reference = {"width": 400, "values": neutral}
@@ -263,9 +243,6 @@ class TrackingTests(unittest.TestCase):
         self.assertIsNone(postureReadings(engine))
 
     def testWebcamScores(self):
-        from webcam import ImageAssessment
-        from hubSession import postureReadings
-
         engine = ImageAssessment()
         values = {"head_side_ratio": 0, "head_roll_deg": 0, "shoulder_tilt_deg": 0}
         engine.reference = {"width": 320, "values": values.copy()}
@@ -288,8 +265,6 @@ class TrackingTests(unittest.TestCase):
         self.assertFalse(validDepth(None))
 
     def testEyeReference(self):
-        from postureAssessment import PostureAssessment
-
         points = {"nose": [0, -150, 610], "left_eye": [32, -180, 640],
                   "right_eye": [-32, -180, 640], "left_shoulder": [180, 0, 700],
                   "right_shoulder": [-180, 0, 700]}
@@ -315,7 +290,8 @@ class TrackingTests(unittest.TestCase):
         self.assertAlmostEqual(moved["head_yaw_deg"]["change"], 0)
         points["left_eye"][2] += 16
         points["right_eye"][2] -= 16
-        self.assertAlmostEqual(check(244)["measurements"]["head_yaw_deg"]["change"], -26.565, places=3)
+        turned = check(244)["measurements"]
+        self.assertAlmostEqual(turned["head_yaw_deg"]["change"], -26.565, places=3)
         points["left_ear"] = points.pop("left_eye")
         self.assertEqual(check(245)["state"], "unavailable")
         self.assertFalse(engine.timers)
@@ -346,8 +322,11 @@ class TrackingTests(unittest.TestCase):
             if batch is not None:
                 predictions.append(frame)
                 self.assertEqual(batch.shape, (1, 60, 38))
-                np.testing.assert_array_equal(batch[0, -1, 2:20:4], np.arange(600, 605) + frame)
-                np.testing.assert_array_equal(batch[0, -1, 22::3], [1, 1, 1, 15, 15, 15])
+                lastFrame = batch[0, -1]
+                points = lastFrame[:20].reshape(5, 4)
+                changes = lastFrame[20:].reshape(6, 3)
+                np.testing.assert_array_equal(points[:, 2], np.arange(600, 605) + frame)
+                np.testing.assert_array_equal(changes[:, 2], [1, 1, 1, 15, 15, 15])
         self.assertEqual(predictions, [59, 64])
 
     def testLostDepthAndDroppedFrames(self):

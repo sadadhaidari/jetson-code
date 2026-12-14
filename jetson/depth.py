@@ -12,7 +12,9 @@ def depthAt(depthMm, x, y, k=5):
     """x and y are image fractions. Return millimeters or None for missing depth."""
     patch = depthPatch(depthMm, x, y, k)
     valid = patch[patch > 0]
-    return float(np.median(valid)) if valid.size else None
+    if valid.size == 0:
+        return None
+    return float(np.median(valid))
 
 
 def depthPatch(depthMm, x, y, k=5):
@@ -43,8 +45,9 @@ def depthLandmarks(keypoints, depthMm, frameShape, intrinsics):
             continue
         depth = float(depth)
         points[name] = cameraXyz(x, y, depth, intrinsics)
+        differences = np.abs(valid - depth)
         quality[name] = {
-            "mad_mm": float(np.median(np.abs(valid - depth))),
+            "mad_mm": float(np.median(differences)),
             "valid_fraction": valid.size / patch.size,
         }
     return points, quality
@@ -59,7 +62,11 @@ class DepthPosture:
             or min(matrix[0, 0], matrix[1, 1]) <= 0
         ):
             raise RuntimeError("The OAK-D color camera calibration is unavailable.")
-        self.intrinsics = tuple(map(float, (matrix[0, 0], matrix[1, 1], matrix[0, 2], matrix[1, 2])))
+        focalX = float(matrix[0, 0])
+        focalY = float(matrix[1, 1])
+        centerX = float(matrix[0, 2])
+        centerY = float(matrix[1, 2])
+        self.intrinsics = (focalX, focalY, centerX, centerY)
         self.assessment = PostureAssessment()
         self.readyAt = None
         self.points = {}
@@ -74,8 +81,9 @@ class DepthPosture:
             return "Keep one person in view"
 
         keypoints = result.keypoints.data[0].cpu().numpy()
-        points, quality = depthLandmarks(keypoints, depthMm, result.orig_shape, self.intrinsics)
-        self.points, self.quality = points, quality
+        self.points, self.quality = depthLandmarks(
+            keypoints, depthMm, result.orig_shape, self.intrinsics
+        )
         view = {
             "source_session_id": "oak",
             "source_kind": "oak",
@@ -83,8 +91,8 @@ class DepthPosture:
             "status": "tracking",
             "capture_age_ms": ageMs,
             "geometry_source": "depthai_v2_cam_a_calibration_mesh",
-            "points": points,
-            "point_quality": quality,
+            "points": self.points,
+            "point_quality": self.quality,
         }
         posture = self.assessment.assessFrame(view, now)
 

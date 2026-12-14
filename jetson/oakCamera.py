@@ -23,6 +23,14 @@ def colorStream(pipeline):
     return colorCamera.preview
 
 
+def monoCamera(pipeline, socket):
+    camera = pipeline.create(dai.node.MonoCamera)
+    camera.setBoardSocket(socket)
+    camera.setResolution(dai.MonoCameraProperties.SensorResolution.THE_400_P)
+    camera.setFps(fps)
+    return camera
+
+
 def depthStream(pipeline, calibration):
     colorCamera = pipeline.create(dai.node.Camera)
     colorCamera.setBoardSocket(dai.CameraBoardSocket.CAM_A)
@@ -39,15 +47,10 @@ def depthStream(pipeline, calibration):
     stereo.setExtendedDisparity(True)
     stereo.setDepthAlign(dai.CameraBoardSocket.CAM_A)
     stereo.setOutputSize(*imageSize)
-    for socket, stereoInput in (
-        (dai.CameraBoardSocket.CAM_B, stereo.left),
-        (dai.CameraBoardSocket.CAM_C, stereo.right),
-    ):
-        monoCamera = pipeline.create(dai.node.MonoCamera)
-        monoCamera.setBoardSocket(socket)
-        monoCamera.setResolution(dai.MonoCameraProperties.SensorResolution.THE_400_P)
-        monoCamera.setFps(fps)
-        monoCamera.out.link(stereoInput)
+    left = monoCamera(pipeline, dai.CameraBoardSocket.CAM_B)
+    right = monoCamera(pipeline, dai.CameraBoardSocket.CAM_C)
+    left.out.link(stereo.left)
+    right.out.link(stereo.right)
 
     resize = pipeline.create(dai.node.ImageManip)
     resize.initialConfig.setResize(*imageSize)
@@ -57,7 +60,8 @@ def depthStream(pipeline, calibration):
 
     sync = pipeline.create(dai.node.Sync)
     # Group frames like the team camera. Check the tighter depth limit before using a pair.
-    sync.setSyncThreshold(timedelta(seconds=1 / (2 * fps)))
+    halfFrameSeconds = 0.5 / fps
+    sync.setSyncThreshold(timedelta(seconds=halfFrameSeconds))
     resize.out.link(sync.inputs["rgb"])
     stereo.depth.link(sync.inputs["depth_aligned"])
     return sync.out
@@ -69,7 +73,10 @@ def buildOakPipeline(calibration=None):
     output.setStreamName("camera")
     output.input.setQueueSize(1)
     output.input.setBlocking(False)
-    stream = colorStream(pipeline) if calibration is None else depthStream(pipeline, calibration)
+    if calibration is None:
+        stream = colorStream(pipeline)
+    else:
+        stream = depthStream(pipeline, calibration)
     stream.link(output.input)
     return pipeline
 
@@ -86,8 +93,10 @@ def openOakQueue(withDepth):
         intrinsics = None
         if calibration is not None:
             intrinsics = calibration.getCameraIntrinsics(dai.CameraBoardSocket.CAM_A, *imageSize)
-        cameraDevice.startPipeline(buildOakPipeline(calibration))
-        yield cameraDevice.getOutputQueue("camera", maxSize=1, blocking=False), intrinsics
+        pipeline = buildOakPipeline(calibration)
+        cameraDevice.startPipeline(pipeline)
+        queue = cameraDevice.getOutputQueue("camera", maxSize=1, blocking=False)
+        yield queue, intrinsics
 
 
 def oakPackets(cameraQueue):

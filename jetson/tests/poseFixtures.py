@@ -1,6 +1,8 @@
 """Sample poses for the decision tests."""
 
 from math import cos, radians, sin
+from types import SimpleNamespace
+from unittest.mock import MagicMock
 
 from decision.example import CALIBRATION, DEVICE, makeExamplePacket
 from decision.logic import DecisionLogic
@@ -10,10 +12,20 @@ from decisionFlow import decisionTrace
 from postureAssessment import PostureAssessment
 
 
+def yoloResult(rows, shape=(360, 640), people=1):
+    """Give the camera tests YOLO's point rows without loading a model."""
+    keypoints = MagicMock()
+    keypoints.__len__.return_value = people
+    keypoints.data[0].cpu().numpy.return_value = rows
+    return SimpleNamespace(keypoints=keypoints, orig_shape=shape)
+
+
 def landmarks(seconds):
     # The head moves forward, holds, and returns before the next turn.
     phase = seconds % 22
-    lean = max(0, min(1, (phase - 3) / 3, (15 - phase) / 3))
+    leanIn = (phase - 3) / 3
+    leanBack = (15 - phase) / 3
+    lean = max(0, min(1, leanIn, leanBack))
     lean = lean * lean * (3 - 2 * lean)
     turn = radians(19 * sin(seconds * 0.42))
     pitch = radians(4 * sin(seconds) - 9 * lean)
@@ -36,7 +48,10 @@ def landmarks(seconds):
                  z - noseFront * cos(turn)],
     }
     # Every other cycle, the chair moves closer and lower without changing the head tilt.
-    shift = max(0, min(1, (seconds % 44 - 21) / 2, (44 - seconds % 44) / 2))
+    chairTime = seconds % 44
+    moveIn = (chairTime - 21) / 2
+    moveBack = (44 - chairTime) / 2
+    shift = max(0, min(1, moveIn, moveBack))
     for point in points.values():
         point[1] += 65 * shift
         point[2] -= 105 * shift
@@ -46,15 +61,18 @@ def landmarks(seconds):
 def seatedPose(position):
     # At neutral the desired screen center is [0, 300, 60] mm.
     points = landmarks(0)
+    heightChange = {"higher": -75, "lower": 75}.get(position, 0)
+    depthChange = {"closer": -55, "farther": 50}.get(position, 0)
     for name, point in points.items():
         point[0] += 40
-        point[1] += 50 + {"higher": -75, "lower": 75}.get(position, 0)
-        point[2] += -90 + {"closer": -55, "farther": 50}.get(position, 0)
-        if "shoulder" not in name:
-            if position == "lean":
-                point[2] -= 70
-            if position == "side":
-                point[0] += 50
+        point[1] += 50 + heightChange
+        point[2] += -90 + depthChange
+        if "shoulder" in name:
+            continue
+        if position == "lean":
+            point[2] -= 70
+        elif position == "side":
+            point[0] += 50
     return points
 
 
@@ -75,11 +93,10 @@ def demoEngine():
 
 
 def demoDecision(logic, points, frame, now, posture=None):
-    packet = makeExamplePacket(frame, now)
-    packet["landmarks"] = {
-        name: {"xyz_mm": xyz, "visibility": 1.0, "valid": True}
-        for name, xyz in deskPoints(points).items()
-    }
+    observed = {}
+    for name, xyz in deskPoints(points).items():
+        observed[name] = {"xyz_mm": xyz, "visibility": 1.0, "valid": True}
+    packet = makeExamplePacket(frame, now, points=observed)
     if not all(name in points for name in PostureAssessment.landmarks):
         packet["status"] = "lost"
     return decisionTrace(logic, packet, now, posture)

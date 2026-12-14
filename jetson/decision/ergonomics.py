@@ -26,72 +26,45 @@ def hasValidViewingSettings(distanceMm, angleDegrees):
     )
 
 
+def checkRange(value, limits, units):
+    minimum, maximum = limits
+    return {
+        "value": value,
+        "status": "pass" if minimum <= value <= maximum else "fail",
+        "criterion": f"{minimum} to {maximum} {units}",
+        "source": SOURCE,
+    }
+
+
 def checkScreenPlacement(eyePosition, device, alignmentToleranceMm):
-    """Check screen distance, angle, alignment and height."""
-    checks = {}
+    """Check the screen center and the highest point of its top edge."""
     screen = device.get("screen_xyz_mm")
-    valid = (
-        isVector(eyePosition)
-        and isVector(screen)
-        and device.get("position_valid") is True
-    )
-    if valid:
+    canMeasure = isVector(eyePosition) and isVector(screen) and device.get("position_valid") is True
+    if canMeasure:
         offset = subtract(eyePosition, screen)
-        distance = hypot(*offset)
-        angle = viewingAngle(offset)
-        checks["distance_mm"] = {
-            "value": distance,
-            "status": "pass"
-            if DISTANCE_RANGE_MM[0] <= distance <= DISTANCE_RANGE_MM[1]
-            else "fail",
-            "criterion": f"{DISTANCE_RANGE_MM[0]} to {DISTANCE_RANGE_MM[1]} mm",
-            "source": SOURCE,
-        }
-        checks["downward_angle_deg"] = {
-            "value": angle,
-            "status": "pass"
-            if VIEWING_ANGLE_RANGE_DEG[0] <= angle <= VIEWING_ANGLE_RANGE_DEG[1]
-            else "fail",
-            "criterion": f"{VIEWING_ANGLE_RANGE_DEG[0]} to {VIEWING_ANGLE_RANGE_DEG[1]} degrees",
-            "source": SOURCE,
-        }
-        checks["screen_in_front"] = {
-            "value": offset[2],
-            "status": "pass" if offset[2] > 0 else "fail",
-            "criterion": "Screen in front of viewing reference in desk frame",
-        }
-        aligned = isFiniteNumber(alignmentToleranceMm) and alignmentToleranceMm > 0
-        checks["lateral_offset_mm"] = {
-            "value": offset[0],
-            "status": ("pass" if abs(offset[0]) <= alignmentToleranceMm else "fail")
-            if aligned
-            else "unknown",
-            "criterion": "Configured tolerance; not an OSHA numeric limit",
-            "tolerance_mm": alignmentToleranceMm if aligned else None,
-        }
+        checks = checkScreenCenter(offset, alignmentToleranceMm)
     else:
-        for name in (
-            "distance_mm",
-            "downward_angle_deg",
-            "screen_in_front",
-            "lateral_offset_mm",
-        ):
+        checks = {}
+        for name in ("distance_mm", "downward_angle_deg", "screen_in_front", "lateral_offset_mm"):
             checks[name] = {
                 "value": None,
                 "status": "unknown",
                 "reason": "Valid viewing point and screen pose required",
             }
-    # Use the highest point of the screen after tilt.
+
     top = device.get("screen_top_xyz_mm")
-    topDelta = top[1] - eyePosition[1] if valid and isVector(top) else None
+    height = None
+    heightStatus = "unknown"
+    if canMeasure and isVector(top):
+        height = top[1] - eyePosition[1]
+        heightStatus = "pass" if height <= 0 else "fail"
     checks["screen_top_above_reference_mm"] = {
-        "value": topDelta,
-        "status": ("pass" if topDelta <= 0 else "fail")
-        if topDelta is not None
-        else "unknown",
+        "value": height,
+        "status": heightStatus,
         "criterion": "Top of screen at or below viewing level",
         "source": SOURCE,
     }
+
     statuses = [check["status"] for check in checks.values()]
     status = "within_guidance"
     if "fail" in statuses:
@@ -102,4 +75,28 @@ def checkScreenPlacement(eyePosition, device, alignmentToleranceMm):
         "status": status,
         "checks": checks,
         "scope": "Screen placement only; support, readability and glare require user confirmation.",
+    }
+
+
+def checkScreenCenter(offset, tolerance):
+    side, _, depth = offset
+    sideStatus = "unknown"
+    if isFiniteNumber(tolerance) and tolerance > 0:
+        sideStatus = "pass" if abs(side) <= tolerance else "fail"
+    else:
+        tolerance = None
+    return {
+        "distance_mm": checkRange(hypot(*offset), DISTANCE_RANGE_MM, "mm"),
+        "downward_angle_deg": checkRange(viewingAngle(offset), VIEWING_ANGLE_RANGE_DEG, "degrees"),
+        "screen_in_front": {
+            "value": depth,
+            "status": "pass" if depth > 0 else "fail",
+            "criterion": "Screen in front of viewing reference in desk frame",
+        },
+        "lateral_offset_mm": {
+            "value": side,
+            "status": sideStatus,
+            "criterion": "Configured tolerance; not an OSHA numeric limit",
+            "tolerance_mm": tolerance,
+        },
     }
