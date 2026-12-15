@@ -38,7 +38,7 @@ export const lessons = [
   },
   {
     part: "head", title: "Balance Your Head", pass: "Head centered and level",
-    note: "Look straight ahead with your chin level. Keep your ears over your shoulders.",
+    note: "Look straight ahead. Keep your chin level and center your head over your shoulders.",
     why: "The camera checks tilt and centering. Check forward lean yourself.",
   },
 ];

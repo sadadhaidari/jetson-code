@@ -74,7 +74,7 @@ The app uses sample camera and session data in these screenshots. Monitor moveme
 
 | Eight-Second Scan | Starting Position Saved |
 | --- | --- |
-| [![Eight-Second Scan](screenshots/eightSecondScan.png)](screenshots/eightSecondScan.png) | [![Starting Position Saved](screenshots/startingPositionSaved.png)](screenshots/startingPositionSaved.png) |
+| [![Eight-Second Scan](screenshots/landmarks.gif)](screenshots/eightSecondScan.png) | [![Starting Position Saved](screenshots/startingPositionSaved.png)](screenshots/startingPositionSaved.png) |
 
 </details>
 

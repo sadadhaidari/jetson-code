@@ -58,15 +58,6 @@ def cameraAnchors(result, points):
     anchors = {"people": people, "aspect": width / height}
     for name, point in points.items():
         anchors[name] = [point["x"], point["y"]]
-    # Show the ears in the preview, but leave them out of movement decisions.
-    if people != 1 or not points:
-        return anchors
-    rows = result.keypoints.data[0].cpu().numpy()
-    for name, index in (("leftEar", 3), ("rightEar", 4)):
-        x, y, confidence = map(float, rows[index])
-        insideImage = 0 <= x < width and 0 <= y < height
-        if insideImage and 0.7 <= confidence <= 1:
-            anchors[name] = [x / width, y / height]
     return anchors
 
 

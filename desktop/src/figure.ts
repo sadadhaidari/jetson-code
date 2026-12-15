@@ -3,8 +3,6 @@ import type { Anchors } from "./pose";
 type Point = number[];
 const overlay = document.querySelector<HTMLCanvasElement>("#preview-image")!;
 
-const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
-
 function marks(ctx: CanvasRenderingContext2D, points: Point[], radius: number) {
   ctx.strokeStyle = "#e7faff99";
   ctx.beginPath();
@@ -23,8 +21,8 @@ function marks(ctx: CanvasRenderingContext2D, points: Point[], radius: number) {
   }
 }
 
-// Fit the four corners to the eyes. Only the real calibration timer moves the light.
-function scanFace(ctx: CanvasRenderingContext2D, right: Point, left: Point, progress: number) {
+// Keep the corners level with the eyes.
+function frameFace(ctx: CanvasRenderingContext2D, right: Point, left: Point) {
   const dx = left[0] - right[0];
   const dy = left[1] - right[1];
   const size = 1.2 * Math.hypot(dx, dy);
@@ -43,20 +41,6 @@ function scanFace(ctx: CanvasRenderingContext2D, right: Point, left: Point, prog
     ctx.lineTo(size, -size * .76);
     ctx.stroke();
     ctx.rotate(Math.PI / 2);
-  }
-  if (!reduceMotion.matches) {
-    const y = -size * .82 * Math.cos(progress * Math.PI / 50);
-    const glow = 9 * overlay.width / 640;
-    const light = ctx.createLinearGradient(0, y - glow, 0, y + glow);
-    light.addColorStop(0, "#92e5ff00");
-    light.addColorStop(.5, "#b5eeff66");
-    light.addColorStop(1, "#92e5ff00");
-    ctx.fillStyle = light;
-    ctx.fillRect(-size, y - glow, size * 2, glow * 2);
-    ctx.beginPath();
-    ctx.moveTo(-size, y);
-    ctx.lineTo(size, y);
-    ctx.stroke();
   }
   ctx.restore();
 }
@@ -96,7 +80,7 @@ function drawOrigin(ctx: CanvasRenderingContext2D, origin: Point, eyes?: Point) 
   ctx.restore();
 }
 
-export function drawOverlay(a?: Anchors | null, image?: HTMLImageElement, origin?: Point, eyes?: Point, progress?: number) {
+export function drawOverlay(a?: Anchors | null, image?: HTMLImageElement, origin?: Point, eyes?: Point, scanning = false) {
   overlay.hidden = !image;
   if (!image) return;
   if (overlay.width !== image.naturalWidth) overlay.width = image.naturalWidth;
@@ -113,13 +97,8 @@ export function drawOverlay(a?: Anchors | null, image?: HTMLImageElement, origin
   ctx.lineWidth = scale;
   ctx.shadowBlur = 2 * scale;
   ctx.shadowColor = "#000";
-  if (progress != null && a.rightEye && a.leftEye && a.nose) {
-    scanFace(ctx, pixel(a.rightEye), pixel(a.leftEye), progress);
-  }
-  if (document.querySelector("#guide[data-lesson]")) {
-    for (const ear of [a.leftEar, a.rightEar]) {
-      if (ear) marks(ctx, [pixel(ear)], 3 * scale);
-    }
+  if (scanning && a.rightEye && a.leftEye && a.nose) {
+    frameFace(ctx, pixel(a.rightEye), pixel(a.leftEye));
   }
   for (const group of [
     [a.rightEye, a.nose, a.leftEye],

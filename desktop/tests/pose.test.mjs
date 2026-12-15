@@ -1,13 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 const dots = [];
-let sweeps = 0;
-const motion = { matches: false };
-globalThis.matchMedia = () => motion;
+let corners = 0;
 const ctx = {
-  save() {}, restore() {}, translate() {}, rotate() {}, arcTo() {},
-  createLinearGradient() { return { addColorStop() {} }; },
-  fillRect() { sweeps++; },
+  save() {}, restore() {}, translate() {}, rotate() {},
+  arcTo() { corners++; },
   drawImage() { dots.length = 0; },
   beginPath() {}, moveTo() {}, lineTo() {}, stroke() {}, fill() {},
   arc(x, y) { dots.push([x, y]); },
@@ -38,18 +35,14 @@ test("draw each landmark at its camera coordinates", () => {
   assert.deepEqual(dots, points.flatMap(point => [point, point]));
 });
 
-test("only sweep over one face during a scan with motion enabled", () => {
+test("frame one face only during calibration", () => {
   drawOverlay(frame, image);
-  drawOverlay(null, image, null, null, 20);
-  drawOverlay({...frame, people: 2}, image, null, null, 30);
-  drawOverlay({...frame, nose: undefined}, image, null, null, 40);
-  assert.equal(sweeps, 0);
-  drawOverlay(frame, image, null, null, 50);
-  assert.equal(sweeps, 1);
-  motion.matches = true;
-  drawOverlay(frame, image, null, null, 60);
-  assert.equal(sweeps, 1);
-  motion.matches = false;
+  drawOverlay(null, image, null, null, true);
+  drawOverlay({...frame, people: 2}, image, null, null, true);
+  drawOverlay({...frame, nose: undefined}, image, null, null, true);
+  assert.equal(corners, 0);
+  drawOverlay(frame, image, null, null, true);
+  assert.equal(corners, 4);
 });
 
 test("hide landmarks when the camera loses the person", () => {

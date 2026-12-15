@@ -67,7 +67,7 @@
     </g>
     <g class="cue headCue">
       <path d="M176 77v144" stroke-dasharray="5 7"/>
-      <circle cx="176" cy="118" r="9" fill="white"/><circle cx="176" cy="196" r="9" fill="white"/>
+      <circle cx="176" cy="196" r="9" fill="white"/>
     </g>
     <g class="cue screenCue">
       <path d="M221 114h215m-211 4 197 63" stroke-dasharray="5 7" stroke-width="3"/>

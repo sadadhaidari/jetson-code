@@ -194,7 +194,7 @@ function drawPreview() {
   const origin = analysis && live && !scanning && decision?.frame === current.tracking?.frame
     ? decision?.imageOrigin : undefined;
   drawOverlay(live && showLandmarks ? current.anchors : null, image, origin,
-    showLandmarks ? decision?.imageEyes : undefined, scanning ? current.progress ?? 0 : undefined);
+    showLandmarks ? decision?.imageEyes : undefined, scanning);
 }
 
 updateLandmarkButton();

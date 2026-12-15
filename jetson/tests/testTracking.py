@@ -48,16 +48,14 @@ class TrackingTests(unittest.TestCase):
             self.assertIs(oakCamera.upright(color), color)
             self.assertIs(oakCamera.uprightIntrinsics(matrix), matrix)
 
-    def testOptionalEarsStayOutOfControlPoints(self):
-        rows = [[0, 0, 0]] * 3 + [[60, 20, .95], [40, 20, .2]]
+    def testPreviewUsesOnlyTheFivePosturePoints(self):
+        rows = [[10 + i, 20, .95] for i in range(17)]
         result = yoloResult(rows, shape=(50, 100))
-        points = sample(1)
+        points = cameraPoints(result, None, False)
         preview = cameraAnchors(result, points)
-        self.assertEqual(preview["leftEar"], [.6, .4])
-        self.assertNotIn("rightEar", preview)
-        self.assertEqual(tuple(points), modelPoints)
-        result.keypoints.__len__.return_value = 2
-        self.assertNotIn("leftEar", cameraAnchors(result, points))
+        self.assertEqual(set(preview), {"people", "aspect", *modelPoints})
+        self.assertEqual(preview["leftShoulder"], [.15, .4])
+        self.assertEqual(preview["rightShoulder"], [.16, .4])
 
     @patch("tracking.loadMovement", return_value=None)
     def testFreshFrames(self, load):

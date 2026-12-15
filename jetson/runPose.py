@@ -7,6 +7,8 @@ import cv2
 import numpy as np
 from ultralytics import YOLO
 
+from landmarks import imageLandmarks
+
 
 def loadPose(webcam=False):
     """Try the saved YOLO models in order until one runs on the Jetson."""
@@ -42,6 +44,19 @@ def videoFrames(video):
         if not hasFrame:
             return
         yield frame
+
+
+def drawPose(result):
+    # Show the same five points as the app.
+    image = result.orig_img.copy()
+    if result.keypoints is None:
+        return image
+    for person in result.keypoints.data.cpu().numpy():
+        for _, x, y, _ in imageLandmarks(person, result.orig_shape):
+            center = (round(x), round(y))
+            cv2.circle(image, center, 4, (36, 36, 36), -1)
+            cv2.circle(image, center, 2, (255, 255, 255), -1)
+    return image
 
 
 def drawStatus(image, message):
@@ -89,7 +104,7 @@ def showOak(withDepth):
         frames = oakPackets(cameraQueue)
         if not withDepth:
             def drawColor(packet):
-                return findPose(poseModel, upright(packet.getCvFrame())).plot()
+                return drawPose(findPose(poseModel, upright(packet.getCvFrame())))
 
             showPreview(frames, "OAK-D YOLO Pose", drawColor)
             return
@@ -103,7 +118,7 @@ def showOak(withDepth):
             message = posture.checkPose(
                 result, depthMm, rgb.getSequenceNum(), captureAgeMs(rgb), monotonic()
             )
-            return drawStatus(result.plot(), message)
+            return drawStatus(drawPose(result), message)
 
         showPreview(frames, "OAK-D YOLO Posture", drawDepth, posture.handleKey)
 
@@ -119,7 +134,7 @@ def showVideo(videoPath):
         poseModel = YOLO("yolo11n-pose.pt")
         def drawVideoFrame(frame):
             result = findPose(poseModel, frame)
-            return result.plot()
+            return drawPose(result)
 
         allFrames = chain([firstFrame], frames)
         showPreview(allFrames, "YOLO Pose Replay", drawVideoFrame)
@@ -130,7 +145,8 @@ def showVideo(videoPath):
 def saveImagePose(imagePath, outputPath):
     poseModel = YOLO("yolo11n-pose.pt")
     result = findPose(poseModel, str(imagePath))
-    result.save(filename=str(outputPath))
+    if not cv2.imwrite(str(outputPath), drawPose(result)):
+        raise RuntimeError(f"Could not save {outputPath}")
     print(f"People found: {len(result.keypoints)}")
     print(f"Saved {outputPath}")
 
