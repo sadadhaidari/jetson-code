@@ -49,8 +49,14 @@
 .flowView table :is(th,td):first-child { text-align:left; }
 .flowView table .rule { border:0; background:none; min-height:1.85rem; padding:.18rem 0; font:inherit; white-space:normal; text-align:left; text-decoration:underline dotted color-mix(in srgb,var(--sub) 45%,transparent); text-underline-offset:4px; }
 .rule:hover { color:var(--blue); }
-#scoreRows td:last-child { width:20%; }
-#scoreRows td span { display:inline-block; padding:.12rem .48rem; font-size:.78rem; border-radius:.4rem; }
+/* Leave the same space for an icon even when a reading is missing. */
+:is(#postureScores,#placement) table tr > :last-child {
+  width:6.7rem; padding-left:2.6rem; text-align:left;
+}
+#scoreRows td span { display:inline-block; padding-block:.12rem; font-size:.78rem; }
+:is(#scoreRows,#screenRules) [data-grade] svg {
+  width:.9rem; height:.9rem; margin:0 .3rem 0 -1.2rem;
+}
 [data-grade=Good] { color:#167054; }
 [data-grade=Checking] { color:#915806; }
 [data-grade=Bad] { color:#b2363c; }
@@ -97,7 +103,6 @@
   .flowView .panel table,.flowView .panel thead th,#scoreRows td span { font-size:.78rem; }
   .flowView .panel td { padding-left:4px; }
   .flowView .panel :is(td,th) { height:2.5rem; }
-  #scoreRows td span { padding:.1rem; }
   #decisions li,.logLabels { grid-template-columns:4rem 3.4rem 1fr; font-size:.76rem; }
 }
 
@@ -113,7 +118,7 @@
   .flowView table { table-layout:auto; }
   .flowView table :is(td,th) { overflow-wrap:anywhere; }
   #postureScores table :is(td,th):first-child { width:25%; }
-  #postureScores table :is(td,th):last-child { width:22%; }
+  :is(#postureScores,#placement) table tr > :last-child { width:5.45rem; padding-left:1.6rem; }
   #placement table :is(td,th):first-child { width:30%; }
   .flowView .panel table,.flowView .panel thead th,#scoreRows td span { font-size:.76rem; }
 }
