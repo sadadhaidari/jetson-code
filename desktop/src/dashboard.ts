@@ -168,6 +168,7 @@ function go(view: string, detail = "monitorPanel") {
   for (const id of ["history", "calibration", "settings", "tracking"])
     byId(id).hidden = id !== view;
   byId("currentState").hidden = !compact;
+  if (view !== "tracking") byId<HTMLDetailsElement>("packets").open = false;
   if (view === "history") {
     byId<HTMLDetailsElement>("intervals").open = false;
     renderSessions();

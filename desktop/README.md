@@ -11,6 +11,14 @@
 
 If your existing `jetson-remote` SSH key works, EAMA skips sign-in. To change the connection, open **Device Status → Connect to Jetson**.
 
+## Landmark Readings
+
+Expand **Landmark Readings** below the camera. X and Y show the position from the left and top edges as a percentage of the camera image. A dash means the reading is unavailable.
+
+## Output Packets
+
+Open **More Options → Tracking Data → Output Packets**. Choose Camera or Simulation, then Motors, Light Bar or Desktop. Freeze holds one frame while tracking continues. This view needs the matching Jetson code.
+
 ## Screen Center
 
 Move EAMA to the display with the camera. At step 4 of guided setup, choose **Set Screen Center**. Enter the visible screen diagonal and the height of the RGB lens above the top edge of the image. Drag the marker under the lens and save. Finish the eight-second scan.

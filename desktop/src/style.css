@@ -205,6 +205,21 @@ footer .link { margin-left:auto; }
 #compareTable>div { display:grid; grid-template-columns:1.2fr 1fr 1fr; padding:.85rem 0; gap:.45rem; font-size:.9rem; border-bottom:1px solid var(--line); }
 #tracking { min-width:0; display:flex; flex-direction:column; gap:.8rem; font-size:.84rem; }
 #tracking b { font-weight:570; }
+#packets summary { justify-content:space-between; padding:.55rem .75rem; }
+#packets[open] summary svg { transform:rotate(180deg); }
+#packets[open] ~ * { display:none; }
+.packetControls { display:flex; flex-wrap:wrap; gap:.5rem; margin-block:1rem; }
+#freezePacket { margin-left:auto; }
+#tracking:has(#packets[open]) #sampleId { visibility:hidden; }
+#packetLabel,#packetNote,#controllerPacket span { color:var(--sub); overflow-wrap:anywhere; }
+#controllerPacket { margin-top:.85rem; border-top:1px solid var(--line); padding-top:.85rem; }
+#controllerPacket span { margin-left:.75rem; }
+#controllerLine { display:block; font:600 .9rem/1.5 Consolas,Menlo,monospace; margin:.45rem 0 .85rem; overflow-wrap:anywhere; user-select:text; }
+#packetData {
+  max-height:48dvh; margin:.65rem 0; padding:.95rem; overflow:auto; white-space:pre-wrap;
+  overflow-wrap:anywhere; background:var(--sheet); color:var(--ink); border-radius:10px;
+  user-select:text; font: .82rem/1.6 Consolas, Menlo, monospace; letter-spacing:0;
+}
 #tracking table { width:100%; border-collapse:collapse; text-align:right; margin-bottom:.22rem; }
 #tracking tr { border-bottom:1px solid var(--line); }
 #tracking th,#tracking td { padding:.46rem 0; font-weight:460; }

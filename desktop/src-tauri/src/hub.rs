@@ -92,6 +92,8 @@ pub enum Action {
     Pause,
     Resume,
     Cancel,
+    PacketsOn,
+    PacketsOff,
 }
 
 struct Latest {
@@ -251,6 +253,8 @@ impl Hub {
             Action::Pause => b"pause\n",
             Action::Resume => b"resume\n",
             Action::Cancel => b"cancel\n",
+            Action::PacketsOn => b"packetsOn\n",
+            Action::PacketsOff => b"packetsOff\n",
         };
         input
             .write_all(command)

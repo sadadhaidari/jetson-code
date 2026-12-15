@@ -30,6 +30,12 @@ def decisionTrace(engine, packet, now, posture=None):
         alignmentSeconds = packet["time_s"] - started
 
     return {
+        # Show the generated outputs without sending camera input or device settings.
+        "lastTeensyLine": engine.lastLine,
+        "outputs": {key: record[key] for key in (
+            "schema_version", "packet_id", "source_session_id", "source_frame",
+            "coordinate_frame", "units", "motors", "rgb", "pc",
+        )},
         "alignmentSeconds": alignmentSeconds,
         "rgb": lightbar(choice["state"], choice["reason"], reminders, posture),
         "viewing": position.get("viewing_xyz_mm"),

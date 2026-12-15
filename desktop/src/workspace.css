@@ -81,6 +81,19 @@ body:not(.compact) #workspace .cameraBar { justify-content:start; }
 #jointList button[aria-pressed=true] { background:var(--tint); }
 #jointList button.changed span { color:var(--blue); }
 #jointList button:focus-visible { outline-offset:-2px; }
+#pointReadings { min-width:0; container-type:inline-size; background:var(--panel); border-top:1px solid var(--line); }
+#pointReadings summary { justify-content:space-between; padding:.65rem .9rem; border:0; background:none; color:var(--sub); }
+#pointReadings summary:hover { background:var(--control); }
+#pointReadings[open] summary svg { transform:rotate(180deg); }
+#pointReadings table { width:100%; padding:0 .9rem .6rem; border-spacing:0; text-align:right; font-size:.82rem; }
+#pointReadings tr>:first-child { text-align:left; }
+#pointReadings th { color:var(--sub); font-weight:500; }
+#pointReadings td,#pointReadings th { border-top:1px solid var(--line); padding:.38rem 0; }
+@container (max-width:25rem) {
+  #pointReadings table { font-size:.73rem; padding-inline:.5rem; }
+  #pointReadings td:first-child { max-width:4rem; }
+}
+#workspace:has(#pointReadings[open]) #tracking table { display:none; }
 #measurementsPanel { padding-inline:1rem; }
 #measurementsPanel summary { font-weight:500; color:var(--ink); }
 #measurementsPanel summary:hover { background:none; color:var(--blue); }
@@ -89,12 +102,13 @@ body:not(.compact) #workspace .cameraBar { justify-content:start; }
 #monitorPanel .drawing:has(#armModel:not([hidden])) { height:clamp(15rem,32vw,30rem); }
 @media(min-width:60.01rem) {
   #workspace.flowView[data-detail=monitorPanel]:not(.expanded) {
-    grid-template-areas:"cameraTitle divider armTitle" "preview divider drawing" "controls divider response" "motors motors motors" "math math math";
+    grid-template-areas:"cameraTitle divider armTitle" "preview divider drawing" "controls divider response" "points points points" "motors motors motors" "math math math";
     row-gap:0; align-items:stretch;
   }
   #workspace.flowView[data-detail=monitorPanel]:not(.expanded) :is(.cameraColumn,#inspector,#monitorPanel,#result) { display:contents; }
   #workspace.flowView[data-detail=monitorPanel]:not(.expanded) #splitter { grid-area:divider; }
   #cameraTitle { grid-area:cameraTitle; }
+  .flowView[data-detail=monitorPanel] #pointReadings { grid-area:points; border-radius:10px; margin-top:var(--gap); }
   #armTitle { grid-area:armTitle; }
   .flowView[data-detail=monitorPanel] .previewFrame { grid-area:preview; min-width:0; min-height:15rem; }
   .flowView[data-detail=monitorPanel] .cameraBar { grid-area:controls; }

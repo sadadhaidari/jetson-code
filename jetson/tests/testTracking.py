@@ -1,3 +1,4 @@
+import importlib.util
 import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
@@ -349,6 +350,67 @@ class TrackingTests(unittest.TestCase):
                 np.testing.assert_array_equal(changes[:, 2], [1, 1, 1, 15, 15, 15])
         self.assertEqual(predictions, [59, 64])
 
+    def testOnlyDisplacementsAreNormalized(self):
+        means = np.arange(18)
+        scales = np.arange(1, 19)
+        window = MovementWindow(means, scales)
+        for frame in range(120):
+            batch = window.add(frame, frame / 30, sample(frame))
+            if frame < 59 or (frame - 59) % 5:
+                self.assertIsNone(batch)
+                continue
+            self.assertEqual(batch.shape, (1, 60, 38))
+            row = batch[0, -1]
+            np.testing.assert_allclose(row[:4], [.2, .25, 600 + frame, .95])
+            changes = np.array([0, 0, 1] * 3 + [0, 0, 15] * 3)
+            np.testing.assert_allclose(row[20:], (changes - means) / scales)
+            if frame == 59:
+                np.testing.assert_allclose(batch[0, 0, 20:], -means / scales)
+
+    def testRelativeDepthOnlyChangesModelInput(self):
+        window = MovementWindow(np.zeros(18), np.ones(18), prototype=True)
+        points = sample(0)
+        points["nose"]["depthMm"] = 630
+        points["leftShoulder"]["depthMm"] = 690
+        points["rightShoulder"]["depthMm"] = 710
+        window.add(1, 0, points)
+        row = window.rows[-1]
+        self.assertAlmostEqual(row[2], -.1)
+        self.assertAlmostEqual(row[3], .95)
+        self.assertEqual(points["nose"]["depthMm"], 630)
+        window.add(2, .03, {})
+        self.assertFalse(window.recent)
+        self.assertFalse(window.history)
+
+    @unittest.skipUnless(importlib.util.find_spec("torch"), "Requires PyTorch")
+    def testPrototypeWithCameraJitter(self):
+        movement = loadMovement()
+        if movement is None or not movement.window.prototype:
+            self.skipTest("Requires the original movement model")
+
+        def predict(shift):
+            movement.reset()
+            random = np.random.default_rng(42)
+            x = [.50, .55, .45, .71, .29]
+            y = [.44, .39, .39, .66, .66]
+            depth = [615, 630, 630, 680, 680]
+            for i in range(60):
+                points = sample(0)
+                for j, name in enumerate(modelPoints):
+                    point = points[name]
+                    point["x"] = x[j] + shift * i / 59 + random.normal() / 640
+                    point["y"] = y[j] + random.normal() / 480
+                    point["depthMm"] = depth[j] + 3 * random.normal()
+                    # Two bad detections should not look like sustained movement.
+                    if i in (55, 56):
+                        point["x"] += .05
+                score = movement.update(i, i / 30, points)
+            return score["probability"]
+
+        self.assertLess(predict(0), .1)
+        self.assertGreater(predict(.16), .9)
+        self.assertGreater(predict(-.16), .9)
+
     def testLostDepthAndDroppedFrames(self):
         window = MovementWindow(np.zeros(18), np.ones(18))
         for i in range(60):
@@ -360,6 +422,7 @@ class TrackingTests(unittest.TestCase):
         window.add(62, 3.1, bad)
         self.assertEqual(len(window.rows), 0)
 
+    @unittest.skipUnless(importlib.util.find_spec("torch"), "Requires PyTorch")
     def testCheckpoint(self):
         movement = loadMovement()
         if movement is None:
@@ -368,6 +431,9 @@ class TrackingTests(unittest.TestCase):
             score = movement.update(i, i / 30, sample(i))
         self.assertEqual(score["frame"], 59)
         self.assertTrue(0 <= score["probability"] <= 1)
+        if movement.window.prototype:
+            # Class 1 from Calum's original worker with the same adapted input.
+            self.assertAlmostEqual(score["probability"], .11158515, places=5)
         self.assertIsNone(movement.update(60, 2, {}))
 
 

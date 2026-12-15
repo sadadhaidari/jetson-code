@@ -87,8 +87,8 @@ class Tracking:
         points = cameraPoints(result, posture, paired) if fresh else {}
 
         self.updateFrameRate(points, now)
-        score = self.scoreMovement(frame, timestamp, points)
-        count = len(self.movement.window.rows) if self.movement else 0
+        score = self.scoreMovement(frame, timestamp, points, paired)
+        count = self.movement.count if self.movement else 0
         distance = None
         if points:
             distance = eyeDistance(points, result.orig_shape, self.intrinsics, paired)
@@ -135,11 +135,11 @@ class Tracking:
                 return False
         return True
 
-    def scoreMovement(self, frame, timestamp, points):
+    def scoreMovement(self, frame, timestamp, points, paired):
         if self.movement is None:
             return None
         try:
-            return self.movement.update(frame, timestamp, points)
+            return self.movement.update(frame, timestamp, points, paired)
         except Exception as error:
             # Keep the camera running if the optional model fails.
             print("Movement estimate stopped:", error)

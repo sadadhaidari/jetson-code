@@ -9,9 +9,9 @@ Start at [hubSession.py](hubSession.py). It runs YOLO once per frame. [Follow a 
 | Check posture | [postureAssessment.py](postureAssessment.py) | Change from the saved pose |
 | Choose a screen position | [decision/logic.py](decision/logic.py) | Hold, wait or propose a move |
 
-[Carley’s lookup](https://github.com/GW-CS-SD-26-27/senior-design-inter-disciplinary-posture/blob/f5aef5771ecbc11c8ba98d0cb7d99b2aece2b9c4/mediapipe_depth.py) takes image coordinates from 0 to 1. EAMA pairs color and depth within 5 ms.
+[Carley’s lookup](https://github.com/GW-CS-SD-26-27/senior-design-inter-disciplinary-posture/blob/f5aef5771ecbc11c8ba98d0cb7d99b2aece2b9c4/mediapipe_depth.py) reads the median depth near each point. The Jetson uses DepthAI 2 to align depth to the color camera. It accepts pairs up to 5 ms apart.
 
-For [Calum’s worker](https://github.com/GW-CS-SD-26-27/senior-design-inter-disciplinary-posture/blob/5a726cb86316efca4b5578c0719d54adb5ef8c3a/real_time_window_input/live_pose_estimator.py), [threadingInput(report)](movement.py) returns 33 rows and a timestamp in ms. Skip the frame if it returns `None`. The local model takes 60 frames with 38 values each. Put `movement_transformer.pth` and `displacement_normalization.npz` in `model/`.
+[Calum’s worker](https://github.com/GW-CS-SD-26-27/senior-design-inter-disciplinary-posture/blob/5a726cb86316efca4b5578c0719d54adb5ef8c3a/real_time_window_input/live_pose_estimator.py) scores the first 60 frames, then updates every 5 frames. Copy [movement_transformer.pth and displacement_normalization.npz](https://github.com/GW-CS-SD-26-27/senior-design-inter-disciplinary-posture/tree/5a726cb86316efca4b5578c0719d54adb5ef8c3a/real_time_window_input) into `model/`. [See how the demo uses depth](FILES.md#movement-score).
 
 ## Try the decision rules
 

@@ -78,6 +78,13 @@
             <button id="alignScreen" hidden>Set Screen Center</button>
           </div>
           <p id="guideDistance" hidden></p>
+          <details id="pointReadings">
+            <summary>Landmark Readings<i data-lucide="chevron-down"></i></summary>
+            <table aria-label="Camera landmark readings">
+              <thead><tr><th>Point</th><th title="From the left edge of the image">X</th><th title="From the top of the image">Y</th><th>Depth</th><th>Confidence</th></tr></thead>
+              <tbody id="pointRows"></tbody>
+            </table>
+          </details>
           <div id="drawingSlot"></div>
           <section id="result" hidden>
             <div class="paneTitle" id="armTitle"><i data-lucide="monitor"></i>Simulation
@@ -235,6 +242,28 @@
         </div>
         <section id="tracking" class="panel" hidden>
           <div class="row"><h2 id="engine">Jetson</h2><span id="sampleId"></span></div>
+          <details id="packets">
+            <summary>Output Packets<i data-lucide="chevron-down"></i></summary>
+            <div class="packetControls">
+              <select id="packetSource" aria-label="Packet Source">
+                <option value="camera">Camera</option>
+                <option value="simulation">Simulation</option>
+              </select>
+              <select id="packetOutput" aria-label="Subsystem">
+                <option value="motors">Motors</option>
+                <option value="rgb">Light Bar</option>
+                <option value="pc">Desktop</option>
+              </select>
+              <button id="freezePacket" disabled>Freeze</button>
+            </div>
+            <div id="packetLabel"></div>
+            <div id="controllerPacket" hidden>
+              <b>Last Teensy Line</b><span>Desk XYZ (mm)</span>
+              <code id="controllerLine"></code>
+            </div>
+            <pre id="packetData" tabindex="0" aria-label="Output JSON" hidden></pre>
+            <p id="packetNote"></p>
+          </details>
           <div class="speeds">
             <div><span>Frames/s</span><strong id="fps">—</strong></div>
             <div><span title="Frames per second with the nose, both eyes and both shoulders. With depth enabled, all five points need depth readings.">Tracked/s</span><strong id="trackedFps">—</strong></div>

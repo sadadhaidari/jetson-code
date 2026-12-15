@@ -17,6 +17,14 @@ Start with [hubSession.py](hubSession.py). It sends one camera frame through YOL
 | [movement.py](movement.py) | Groups 60 frames for the model. Missing depth or a dropped frame restarts the count. |
 | [movementModel.py](movementModel.py) | Runs Calum’s model. The desktop displays its score. The score cannot move the screen. |
 
+## Movement Score
+
+[threadingInput](movement.py) puts the nose, left eye, right eye, left shoulder and right shoulder in rows 0, 2, 5, 11 and 12. Each row holds normalized x and y, depth in mm and YOLO confidence. The team callback at `5a726cb` writes depth after the loop. We fill all five rows and skip frames with missing depth.
+
+The original weights predate the switch from ears to eyes. For this demo, [prototypeInput](movement.py) subtracts the average shoulder depth from each depth and divides by that average. It smooths the points before the worker calculates changes over 1 and 15 frames. The posture checks still use mm.
+
+The score is experimental. Shoulder depth and YOLO confidence approximate the older inputs. Forward movement remains unreliable. Check the training data and test with paired camera recordings before using the score for decisions.
+
 ## Screen Decisions
 
 | File | What it does |
@@ -33,6 +41,18 @@ Start with [hubSession.py](hubSession.py). It sends one camera frame through YOL
 | [decision/example.py](decision/example.py) | Supplies the virtual desk settings and runs a sample without a camera. |
 | [decision/calibration.py](decision/calibration.py) | Checks and saves desk profiles. The live camera keeps its session reference separately. |
 | [decision/__init__.py](decision/__init__.py) | Marks the folder as a Python package. It contains no rules. |
+
+## Teensy 4.1
+
+[DecisionLogic](decision/logic.py) sets `teensyLine` only when the [command](decision/packets.py) changes. Each ASCII line ends in a newline. The number after `EAMA1` counts packets in the session. A target gives the absolute screen center in desk coordinates, in millimeters. X points right, Y points up and Z points toward the user.
+
+| Example | Meaning |
+| --- | --- |
+| `EAMA1,1,HOLD` | Hold the current position |
+| `EAMA1,13,PREVIEW,0.0,320.0,110.0` | Display only |
+| `EAMA1,14,MOVE,0.0,320.0,110.0` | Reserved for an authorized live target |
+
+The first frame sets the initial state. Repeated holds and identical targets produce no new line. The controller link is off, so the current build generates only HOLD and PREVIEW. The Teensy will handle joint angles and motor control.
 
 ## Tests
 

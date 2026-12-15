@@ -1,12 +1,14 @@
 import unittest
+from threading import Event
 from unittest.mock import MagicMock, patch
 
 import numpy as np
 
 from depth import DepthPosture
-from hubSession import TrackingSession, trackFrame
+from hubSession import TrackingSession, trackFrame, previewFrame
 from webcam import WebcamPosture
-from movement import Movement, MovementWindow, threadingInput
+from decisionFlow import CameraFlow
+from movement import Movement, MovementWindow, MovementWorker, threadingInput
 from poseFixtures import yoloResult
 from tracking import Tracking
 
@@ -33,6 +35,32 @@ class IntegrationTests(unittest.TestCase):
         return self.tracking.report(
             self.result, self.camera, number, now, inferenceMs=8, gapMs=gapMs, ageMs=10
         )
+
+    @patch("hubSession.cameraStatus", return_value={"posture": "aligned"})
+    def testPacketsAreOptional(self, status):
+        session = TrackingSession(WebcamPosture())
+        flow = CameraFlow()
+        monitor = MagicMock()
+        monitor.update.return_value = None
+        image = np.zeros((48, 64, 3), dtype=np.uint8)
+        cv2 = MagicMock()
+        cv2.imencode.return_value = (True, b"frame")
+        with patch.dict("sys.modules", {"cv2": cv2}):
+            for i, show in enumerate([False, True, False]):
+                report = self.frame(i)
+                preview = previewFrame(image, session, None, None, report, flow, monitor, show)
+                trace = preview["decision"]
+                self.assertEqual("outputs" in trace, show)
+                self.assertEqual("lastTeensyLine" in trace, show)
+                if show:
+                    self.assertEqual(trace["lastTeensyLine"], "EAMA1,1,HOLD\n")
+                    outputs = trace["outputs"]
+                    self.assertEqual(outputs["source_frame"], i)
+                    self.assertNotIn("input", outputs)
+                    self.assertNotIn("settings", outputs)
+                    self.assertFalse(outputs["motors"]["dispatch_allowed"])
+                    self.assertEqual(outputs["pc"]["state"], trace["state"])
+                    self.assertIn("color_rgb", outputs["rgb"])
 
     def testPersonAtEdge(self):
         # Change the order so the first detection is not always the user.
@@ -104,6 +132,79 @@ class IntegrationTests(unittest.TestCase):
         self.assertIsNone(threadingInput(self.frame(31, gapMs=6)))
         self.depth[175:186, 347:358] = 0
         self.assertIsNone(threadingInput(self.frame(32)))
+
+    def testEachPointHasItsOwnDepthAndConfidence(self):
+        rows = self.result.keypoints.data[0].cpu().numpy()
+        for i, index in enumerate([0, 1, 2, 5, 6]):
+            x, y, _ = rows[index]
+            rows[index][2] = .6 + .08 * i
+            self.depth[y-5:y+6, x-5:x+6] = 610 + 10 * i
+        report = self.frame(1, gapMs=5)
+        landmarks, _ = threadingInput(report)
+        tracked = landmarks[[0, 2, 5, 11, 12]]
+        np.testing.assert_array_equal(tracked[:, 2], [610, 620, 630, 640, 650])
+        np.testing.assert_allclose(tracked[:, 3], [.60, .68, .76, .84, .92])
+        self.assertFalse(landmarks[[7, 8]].any())
+
+        for key, value in [("x", 1), ("y", -1), ("depthMm", 0), ("confidence", 1.1),
+                           ("depthMm", None), ("confidence", float("nan"))]:
+            point = report["points"]["nose"]
+            previous = point[key]
+            point[key] = value
+            self.assertIsNone(threadingInput(report))
+            point[key] = previous
+
+    def testLiveWorker(self):
+        worker = MovementWorker(self.tracking.movement)
+        self.addCleanup(worker.close)
+        self.tracking.movement = worker
+        for number in range(1, 66):
+            report = self.frame(number)
+            worker.queue.join()
+        self.assertEqual(self.predict.call_count, 2)
+        report = self.frame(66)
+        self.assertEqual(report["advice"]["frame"], 65)
+        self.assertEqual(report["window"], 60)
+        self.assertIsNone(self.frame(67, gapMs=6)["advice"])
+        self.assertIsNone(self.frame(68)["advice"])
+        self.assertIsNone(self.frame(70)["advice"])
+
+    def testPauseDiscardsUnfinishedScore(self):
+        started = Event()
+        resume = Event()
+
+        def slowPrediction(batch):
+            started.set()
+            resume.wait(timeout=5)
+            return .97
+
+        self.predict.side_effect = slowPrediction
+        worker = MovementWorker(self.tracking.movement)
+        self.addCleanup(worker.close)
+        self.addCleanup(resume.set)
+        self.tracking.movement = worker
+        for number in range(1, 60):
+            self.frame(number)
+            worker.queue.join()
+        self.frame(60)
+        self.assertTrue(started.wait(timeout=2))
+        self.tracking.reset()
+        resume.set()
+        worker.queue.join()
+        self.assertIsNone(self.frame(61)["advice"])
+        worker.queue.join()
+        self.assertLessEqual(self.frame(62)["window"], 2)
+
+    @patch("decision.logic.uuid4", return_value="test")
+    @patch("decisionFlow.monotonic", return_value=10)
+    def testMovementScoreCannotCommandMotors(self, clock, session):
+        report = self.frame(1)
+        baseline = CameraFlow().update(report)
+        for probability in [0, 1]:
+            report["advice"] = {"frame": 1, "time": 1 / 30, "probability": probability}
+            self.assertEqual(CameraFlow().update(report), baseline)
+        self.assertIsNone(baseline["target"])
+        self.assertIn("controller_transport_not_connected", baseline["blockers"])
 
     def testMissingDepthKeepsImagePosition(self):
         self.depth.fill(0)

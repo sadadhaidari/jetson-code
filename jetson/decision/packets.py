@@ -2,7 +2,7 @@
 
 from copy import deepcopy
 
-from landmarks import isFiniteNumber, subtract
+from landmarks import isFiniteNumber, isVector, subtract
 from .reminders import lightbar
 
 
@@ -137,6 +137,23 @@ def buildOutputPacket(
             "events": list(events),
         },
     }
+
+
+def motorCommand(packet):
+    """Compare commands at the same precision the Teensy reads."""
+    motors = packet["motors"]
+    target = motors["target_xyz_mm"]
+    if (motors["command"] != "move_to" or not isVector(target)
+            or packet["coordinate_frame"] != "desk" or packet["units"] != "mm"
+            or packet["decision"]["state"] != "candidate_ready"):
+        return "HOLD"
+
+    # Simulated and blocked targets are for inspection only.
+    live = packet["input"]["source_kind"] == "live"
+    allowed = live and motors["dispatch_allowed"] is True and not motors["blockers"]
+    action = "MOVE" if allowed else "PREVIEW"
+    x, y, z = target
+    return f"{action},{x:.1f},{y:.1f},{z:.1f}"
 
 
 def readSubsystemOutput(packet, subsystem):

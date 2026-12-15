@@ -62,24 +62,24 @@ def monoCamera(pipeline, socket):
 
 
 def depthStream(pipeline, calibration):
-    rgb = colorStream(pipeline, calibration)
+    """Carley's OAK-D Lite pipeline (f5aef57) with Jetson's DepthAI 2 nodes."""
+    rgbOut = colorStream(pipeline, calibration)
+    leftOut = monoCamera(pipeline, dai.CameraBoardSocket.CAM_B).out
+    rightOut = monoCamera(pipeline, dai.CameraBoardSocket.CAM_C).out
     stereo = pipeline.create(dai.node.StereoDepth)
     stereo.setDefaultProfilePreset(dai.node.StereoDepth.PresetMode.HIGH_ACCURACY)
-    stereo.setLeftRightCheck(True)
+    sync = pipeline.create(dai.node.Sync)
+    sync.setSyncThreshold(timedelta(seconds=1 / (2 * fps)))
+
     stereo.setExtendedDisparity(True)
-    # Line up depth with the color image so the same pixel refers to the same point.
+    stereo.setLeftRightCheck(True)
+
+    # DepthAI 2 aligns to the color socket instead of linking inputAlignTo.
     stereo.setDepthAlign(dai.CameraBoardSocket.CAM_A)
     stereo.setOutputSize(*imageSize)
-    left = monoCamera(pipeline, dai.CameraBoardSocket.CAM_B)
-    right = monoCamera(pipeline, dai.CameraBoardSocket.CAM_C)
-    left.out.link(stereo.left)
-    right.out.link(stereo.right)
-
-    sync = pipeline.create(dai.node.Sync)
-    # Group nearby frames here. Only use depth if the two frames are within 5 ms.
-    halfFrameSeconds = 0.5 / fps
-    sync.setSyncThreshold(timedelta(seconds=halfFrameSeconds))
-    rgb.link(sync.inputs["rgb"])
+    rgbOut.link(sync.inputs["rgb"])
+    leftOut.link(stereo.left)
+    rightOut.link(stereo.right)
     stereo.depth.link(sync.inputs["depth_aligned"])
     return sync.out
 

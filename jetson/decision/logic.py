@@ -4,7 +4,7 @@ from copy import deepcopy
 from uuid import uuid4
 
 from postureAssessment import PostureAssessment
-from .packets import buildOutputPacket, getFreshnessError, readObservation
+from .packets import buildOutputPacket, getFreshnessError, motorCommand, readObservation
 from .posture import updatePostureFlags
 from .reminders import updateReminders
 from .targets import (
@@ -30,6 +30,8 @@ class DecisionLogic:
         self.mode = "hold"
         self.sessionId = str(uuid4())
         self.sequence = 0
+        self.lastCommand = None
+        self.lastLine = None
         self.previous = None
         # The five-second wait starts when the screen finishes moving.
         self.lastMoveEndedAt = None
@@ -214,6 +216,14 @@ class DecisionLogic:
             blockers=blockers,
             events=events,
         )
+        # One line per change. Repeated frames keep the current command.
+        command = motorCommand(record)
+        record["teensyLine"] = None
+        if command != self.lastCommand:
+            self.lastCommand = command
+            self.lastLine = f"EAMA1,{self.sequence},{command}\n"
+            record["teensyLine"] = self.lastLine
+
         record["settings"] = {
             "calibration": deepcopy(self.calibration),
             "device": deepcopy(self.device),

@@ -7,10 +7,44 @@ from decision.coordinates import cameraToDesk, projectPixelToCamera
 from decision.example import CALIBRATION, DEVICE, makeExamplePacket, runExample
 from decision.logic import DecisionLogic
 from decision.reminders import lightbar, updateReminders
-from decision.packets import readSubsystemOutput, receiptMatches
+from decision.packets import motorCommand, readSubsystemOutput, receiptMatches
 
 
 class LogicTests(unittest.TestCase):
+    def testOnlyChangesProduceTeensyLines(self):
+        engine = DecisionLogic(CALIBRATION, DEVICE)
+        engine.command("start")
+        lines = []
+        for frame in range(300):
+            now = frame / 30
+            packet = makeExamplePacket(frame, now)
+            if frame >= 210:
+                packet["status"] = "lost"
+            output = engine.processFrame(packet, now)
+            if output["teensyLine"]:
+                lines.append(output["teensyLine"])
+        self.assertEqual(lines, [
+            "EAMA1,1,HOLD\n",
+            "EAMA1,91,PREVIEW,0.0,320.0,110.0\n",
+            "EAMA1,211,HOLD\n",
+        ])
+
+    def testTeensyTarget(self):
+        move, _, hold = runExample()
+        self.assertEqual(motorCommand(hold), "HOLD")
+        preview = "PREVIEW,0.0,320.0,110.0"
+        self.assertEqual(motorCommand(move), preview)
+        move["motors"]["dispatch_allowed"] = True
+        move["motors"]["blockers"] = []
+        self.assertEqual(motorCommand(move), preview)
+        move["input"]["source_kind"] = "live"
+        self.assertEqual(motorCommand(move), "MOVE,0.0,320.0,110.0")
+        move["motors"]["blockers"] = ["controller_transport_not_connected"]
+        self.assertEqual(motorCommand(move), preview)
+        for target in [None, [1, 2], [0, float("nan"), 10]]:
+            move["motors"]["target_xyz_mm"] = target
+            self.assertEqual(motorCommand(move), "HOLD")
+
     def testPixelToDesk(self):
         camera = {"image_size": [640, 480], "undistorted": True,
                   "fx": 600, "fy": 600, "cx": 320, "cy": 240}

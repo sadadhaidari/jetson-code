@@ -3,7 +3,7 @@
 import base64
 import json
 import sys
-from contextlib import redirect_stdout
+from contextlib import ExitStack, redirect_stdout
 from queue import Empty, Queue
 from threading import Event, Thread
 from time import monotonic, sleep
@@ -75,7 +75,7 @@ def readActions(source, actions, closed, heartbeat):
                     continue
                 if abs(x) <= 1300 and 10 <= halfHeight <= 1300 and halfHeight <= y <= 1800:
                     actions.put((x, y, halfHeight))
-            elif action in ("reference", "pause", "resume", "cancel"):
+            elif action in ("reference", "pause", "resume", "cancel", "packetsOn", "packetsOff"):
                 actions.put(action)
     finally:
         closed.set()
@@ -209,7 +209,7 @@ def checkOakFrame(result, packet, session, depthSession, tracking, inferenceMs):
                            pairGapMs(rgb, depth), age)
 
 
-def previewFrame(image, session, depthSession, anchors, report, flow, monitor):
+def previewFrame(image, session, depthSession, anchors, report, flow, monitor, showPackets=False):
     import cv2
 
     success, encoded = cv2.imencode(".jpg", image, [cv2.IMWRITE_JPEG_QUALITY, 75])
@@ -223,6 +223,11 @@ def previewFrame(image, session, depthSession, anchors, report, flow, monitor):
         decision["simulation"] = monitor.update(
             report, image.shape, status, session.referenceScan, monotonic(), scanFrames
         )
+        if not showPackets:
+            for trace in (decision, decision["simulation"]):
+                if trace:
+                    trace.pop("outputs", None)
+                    trace.pop("lastTeensyLine", None)
     return {
         **status,
         "anchors": anchors,
@@ -262,10 +267,12 @@ def trackFrame(model, image, frame, packet, tracking, session, depthSession):
 def streamCamera(send, actions, closed, heartbeat, webcam=False):
     from depth import DepthPosture
     from runPose import loadPose
+    from movement import MovementWorker
     from tracking import Tracking
     from webcam import WebcamPosture, openWebcam, webcamFrames
 
     flow = CameraFlow()
+    showPackets = False
     monitor = MonitorSimulation()
     if webcam:
         camera = openWebcam()
@@ -273,11 +280,14 @@ def streamCamera(send, actions, closed, heartbeat, webcam=False):
         from oakCamera import oakPackets, openOakQueue, upright
         camera = openOakQueue(True)
 
-    with camera as (cameraQueue, intrinsics):
+    with camera as (cameraQueue, intrinsics), ExitStack() as resources:
         session = TrackingSession(WebcamPosture())
         depthSession = None if webcam else TrackingSession(DepthPosture(intrinsics))
         model, backend = loadPose(webcam)
         tracking = Tracking(backend, webcam, intrinsics)
+        if tracking.movement:
+            tracking.movement = MovementWorker(tracking.movement)
+            resources.callback(tracking.movement.close)
         lastHeartbeat = monotonic()
         packets = webcamFrames(cameraQueue) if webcam else oakPackets(cameraQueue)
         for frame, packet in enumerate(packets):
@@ -289,6 +299,9 @@ def streamCamera(send, actions, closed, heartbeat, webcam=False):
                 return
 
             for action in pendingActions(actions):
+                if action in ("packetsOn", "packetsOff"):
+                    showPackets = action == "packetsOn"
+                    continue
                 if isinstance(action, tuple):
                     monitor.mount = action
                     continue
@@ -310,7 +323,7 @@ def streamCamera(send, actions, closed, heartbeat, webcam=False):
                     model, image, frame, packet, tracking, session, depthSession
                 )
 
-            preview = previewFrame(image, session, depthSession, anchors, report, flow, monitor)
+            preview = previewFrame(image, session, depthSession, anchors, report, flow, monitor, showPackets)
             if preview:
                 send(preview)
 

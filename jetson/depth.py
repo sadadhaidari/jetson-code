@@ -8,24 +8,20 @@ from landmarks import cameraXyz, imageLandmarks
 from postureAssessment import PostureAssessment
 
 
-def depthAt(depthMm, x, y, k=5):
-    """Use x and y from 0 to 1. Return depth in millimeters or None."""
-    patch = depthPatch(depthMm, x, y, k)
-    # A zero means the camera could not measure that pixel.
-    valid = patch[patch > 0]
-    if valid.size == 0:
-        return None
-    # The middle reading reduces the effect of a stray background pixel.
-    return float(np.median(valid))
-
-
+# Carley's depth_at from mediapipe_depth.py at f5aef57.
+# The posture check also needs the pixels used for the median.
 def depthPatch(depthMm, x, y, k=5):
-    height, width = depthMm.shape
-    column = int(np.clip(x * width, 0, width - 1))
-    row = int(np.clip(y * height, 0, height - 1))
-    top = max(0, row - k)
-    left = max(0, column - k)
-    return depthMm[top:row + k + 1, left:column + k + 1]
+    h, w = depthMm.shape[:2]
+    cx = int(np.clip(x * w, 0, w - 1))
+    cy = int(np.clip(y * h, 0, h - 1))
+    return depthMm[max(cy - k, 0):cy + k + 1, max(cx - k, 0):cx + k + 1]
+
+
+def depthAt(depthMm, x, y, k=5):
+    """Use normalized coordinates. Zero means the camera has no reading."""
+    patch = depthPatch(depthMm, x, y, k)
+    valid = patch[patch > 0]
+    return float(np.median(valid)) if valid.size else None
 
 
 def depthLandmarks(keypoints, depthMm, frameShape, intrinsics):

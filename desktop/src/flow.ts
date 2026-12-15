@@ -7,6 +7,18 @@ import { tracePath, showTip, pulse } from "./tree";
 type Axis = "x" | "y" | "z";
 export interface Decision {
   simulation?: Decision | null;
+  lastTeensyLine?: string;
+  outputs?: {
+    schema_version: number;
+    packet_id: string;
+    source_session_id: string;
+    source_frame: number;
+    coordinate_frame: string;
+    units: string;
+    motors: Record<string, unknown>;
+    rgb: Record<string, unknown>;
+    pc: Record<string, unknown>;
+  };
   home?: number[];
   imageOrigin?: number[];
   imageEyes?: number[];
