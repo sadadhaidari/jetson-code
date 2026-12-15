@@ -44,6 +44,10 @@ The app uses sample camera and session data in these screenshots. Monitor moveme
 <details>
 <summary>Desk Setup and Calibration</summary>
 
+| Mac Sign-In | Screen Center |
+| --- | --- |
+| [![Mac Sign-In](screenshots/macSignIn.png)](screenshots/macSignIn.png) | [![Screen Center](screenshots/screenCenter.png)](screenshots/screenCenter.png) |
+
 | Support Your Back | Keep Your Wrists Straight |
 | --- | --- |
 | [![Support Your Back](screenshots/supportYourBack.png)](screenshots/supportYourBack.png) | [![Keep Your Wrists Straight](screenshots/keepYourWristsStraight.png)](screenshots/keepYourWristsStraight.png) |

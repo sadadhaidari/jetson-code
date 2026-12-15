@@ -2,6 +2,7 @@ use std::process::Command;
 
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
 
+#[cfg(not(target_os = "macos"))]
 use crate::status::SSH_PROFILE;
 
 fn desktop_host(app: &AppHandle) -> Result<String, String> {
@@ -73,12 +74,72 @@ pub fn open_ssh() -> Result<(), String> {
     Ok(())
 }
 
+#[cfg(any(target_os = "macos", test))]
+fn ssh_target(host: &str, user: &str) -> Result<String, String> {
+    // Only a plain hostname and login name may enter the Terminal command.
+    for part in [host, user] {
+        if part.is_empty()
+            || part.len() > 253
+            || part.starts_with('-')
+            || !part
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+        {
+            return Err("Enter a Jetson name or IP address and a username.".into());
+        }
+    }
+    Ok(format!("{user}@{host}"))
+}
+
+#[tauri::command]
+pub async fn jetson_login(
+    window: tauri::WebviewWindow,
+    host: String,
+    user: String,
+    sign_in: bool,
+) -> Result<(), String> {
+    crate::check_home(&window)?;
+    #[cfg(target_os = "macos")]
+    {
+        use crate::status::{DESTINATION, SOCKET};
+        use std::os::unix::fs::DirBuilderExt;
+        let target = ssh_target(&host, &user)?;
+        if sign_in {
+            let home = window.path().home_dir().map_err(|e| e.to_string())?;
+            std::fs::DirBuilder::new()
+                .recursive(true)
+                .mode(0o700)
+                .create(home.join(".ssh"))
+                .map_err(|_| "Could not prepare the SSH folder.")?;
+            // Terminal handles the host key and password. EAMA reuses the session.
+            terminal(&format!(
+                "-o StrictHostKeyChecking=ask -o ControlMaster=auto -o ControlPersist=5m -o '{SOCKET}' -o ConnectTimeout=10 {target} hostname"
+            ))?;
+        }
+        *DESTINATION.lock().map_err(|_| "Connection unavailable.")? = target;
+        Ok(())
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (host, user, sign_in);
+        Err("Use the jetson-remote SSH profile.".into())
+    }
+}
+
 #[cfg(target_os = "macos")]
 pub fn open_ssh() -> Result<(), String> {
-    let command = format!(
-        "tell application \"Terminal\" to do script \"/usr/bin/ssh -o StrictHostKeyChecking=yes {SSH_PROFILE}\""
-    );
-    let result = Command::new("osascript")
+    use crate::status::{SOCKET, destination};
+    terminal(&format!(
+        "-o StrictHostKeyChecking=yes -o '{SOCKET}' {}",
+        destination()
+    ))
+}
+
+#[cfg(target_os = "macos")]
+fn terminal(arguments: &str) -> Result<(), String> {
+    let command =
+        format!("tell application \"Terminal\" to do script \"/usr/bin/ssh {arguments}\"");
+    let result = Command::new("/usr/bin/osascript")
         .args([
             "-e",
             &command,
@@ -97,4 +158,17 @@ pub fn open_ssh() -> Result<(), String> {
 #[cfg(not(any(windows, target_os = "macos")))]
 pub fn open_ssh() -> Result<(), String> {
     Err(format!("Open the terminal and run ssh {SSH_PROFILE}."))
+}
+#[cfg(test)]
+#[test]
+fn terminal_accepts_only_a_host_and_user() {
+    assert_eq!(
+        ssh_target("eama-jetson", "eama").unwrap(),
+        "eama@eama-jetson"
+    );
+    assert!(ssh_target("192.168.1.2", "user_2").is_ok());
+    for value in ["", "-v", "two words", "a;b", "a'b", "a@b", "a\nb"] {
+        assert!(ssh_target(value, "eama").is_err());
+        assert!(ssh_target("eama-jetson", value).is_err());
+    }
 }

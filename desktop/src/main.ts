@@ -6,9 +6,12 @@ import "./decisions.css";
 import "./workspace.css";
 import "./lessons.css";
 import "./motion.css";
+import { loginStatus, restoreLogin } from "./login";
+import "./setup.css";
 
 interface DeviceStatus {
   connected: boolean;
+  canSignIn?: boolean;
   webcam: boolean;
   camera: "connected" | "disconnected" | "unknown";
   issue: string | null;
@@ -72,6 +75,7 @@ async function checkStatus() {
     const status = await invoke<DeviceStatus>("read_status");
     lastCheckAt = status.checkedAtMs;
     renderStatus(status);
+    if (status.canSignIn) loginStatus(status.connected, status.issue);
   } catch {
     lastCheckAt = Date.now();
     renderStatus({
@@ -150,4 +154,4 @@ void listen("bar-poll", () => { if (document.hidden) void poll(); });
 void listen<boolean>("home-visibility", ({ payload }) => {
   setHomeVisibility(payload);
 });
-setHomeVisibility(!document.hidden);
+void restoreLogin().catch(() => localStorage.removeItem("jetsonHost")).finally(() => setHomeVisibility(!document.hidden));

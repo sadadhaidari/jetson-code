@@ -9,7 +9,7 @@ use std::{
 use serde::{Deserialize, Serialize};
 
 use crate::session::Timeline;
-use crate::status::{SSH_PROFILE, ssh_command};
+use crate::status::{destination, ssh_command};
 
 const START_HUB: &str = r#"cd "$HOME/projects/jetson-yolo-pose" && export PYTHONPATH="jetson${PYTHONPATH:+:$PYTHONPATH}" && exec .venv/bin/python -B -u -m hubSession --auto"#;
 
@@ -123,7 +123,9 @@ impl Hub {
         current.take();
 
         let mut child = ssh_command()
-            .args(["-o", "ServerAliveInterval=5", "-o", "ServerAliveCountMax=2", SSH_PROFILE, START_HUB])
+            .args(["-o", "ServerAliveInterval=5", "-o", "ServerAliveCountMax=2"])
+            .arg(destination())
+            .arg(START_HUB)
             .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -180,7 +182,7 @@ impl Hub {
             return Snapshot::new(PreviewState::Failed, Some("Camera status is unavailable."));
         };
         if latest.snapshot.state == PreviewState::Starting
-            && latest.received_at.elapsed() > Duration::from_secs(20)
+            && latest.received_at.elapsed() > Duration::from_secs(45)
         {
             let expired_at = latest.received_at;
             drop(latest);
@@ -225,7 +227,7 @@ impl Hub {
         }
     }
 
-    pub fn send(&self, action: Action) -> Result<(), String> {
+    pub fn send(&self, action: Action, mount: Option<[f64; 3]>) -> Result<(), String> {
         let mut current = self.0.lock().map_err(|_| "Camera session unavailable.")?;
         let session = current.as_mut().ok_or("Open the preview first.")?;
         let input = session
@@ -233,6 +235,13 @@ impl Hub {
             .stdin
             .as_mut()
             .ok_or("The preview is closed.")?;
+        if let (Action::Reference, Some([x, y, half_height])) = (&action, mount) {
+            if x.abs() > 1300. || !(10.0..=1800.0).contains(&y) || !(10.0..=1300.0).contains(&half_height) {
+                return Err("Check the screen dimensions.".into());
+            }
+            writeln!(input, "mount {x} {y} {half_height}")
+                .map_err(|_| "Could not send screen measurements.")?;
+        }
         let command: &[u8] = match action {
             Action::Reference => b"reference\n",
             Action::Pause => b"pause\n",
@@ -287,7 +296,11 @@ fn read_stream(mut output: impl BufRead, latest: &Mutex<Latest>) {
         if latest.snapshot.state != PreviewState::Failed {
             latest.snapshot = Snapshot::new(
                 PreviewState::Failed,
-                Some("The camera session ended. Check the Jetson and try again."),
+                Some(if frame_id == 0 {
+                    "No camera frames arrived. Check Device Status and the Jetson sign-in."
+                } else {
+                    "The camera stopped sending frames. Check USB and restart the preview."
+                }),
             );
         }
     }

@@ -185,6 +185,30 @@ class CameraSimulationTests(unittest.TestCase):
             }
         return points
 
+    def testScreenCenterWithDepth(self):
+        self.monitor = MonitorSimulation()
+        self.monitor.mount = (35, 195, 170)
+        for _ in range(8):
+            self.step(scanning=True, stereo=True)
+        result = self.step(stereo=True)
+        x, y, z = self.monitor.origin
+        self.assertEqual(self.monitor.screen.topEdge(), [0, 470, 60])
+        self.assertEqual(self.monitor.screen.logic.calibration["viewing_offset_mm"], [35 - x, 195 - y, z])
+        self.assertEqual(result["state"], "hold")
+        for error in result["error"]:
+            self.assertAlmostEqual(error, 0)
+        self.assertAlmostEqual(result["placement"]["lateral_offset_mm"]["value"], 35 - x)
+
+    def testScreenCenterWithoutDepth(self):
+        self.monitor = MonitorSimulation()
+        self.monitor.mount = (-20, 180, 165)
+        for _ in range(8):
+            self.step(scanning=True)
+        result = self.step()
+        self.assertEqual(result["basis"], "image")
+        self.assertEqual(self.monitor.screen.logic.calibration["viewing_offset_mm"][2], 650)
+        self.assertEqual(result["state"], "hold")
+
     def testWaitMoveThenCooldown(self):
         for _ in range(25):
             trace = self.step(height=45)

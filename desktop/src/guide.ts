@@ -51,6 +51,7 @@ function show(number: number) {
   guide.hidden = !step;
   el("readings").hidden = !!step;
   const lesson = lessons[step - 1];
+  el("alignScreen").hidden = lesson?.part !== "screen";
   if (lesson) guide.dataset.lesson = lesson.part;
   else delete guide.dataset.lesson;
   if (step === saved) {

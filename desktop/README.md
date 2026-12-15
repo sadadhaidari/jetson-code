@@ -6,8 +6,16 @@
 
 1. Open `EAMA.dmg` on macOS 14 or later. Drag EAMA to Applications and open it there.
 2. This build uses an ad hoc signature. Apple has not notarized it. If macOS blocks the first launch, review [Apple’s instructions](https://support.apple.com/en-us/102445).
-3. Connect the Mac to the Jetson’s network. Set up the `jetson-remote` SSH alias and key on the Mac. Verify the Jetson’s host key in Terminal with `ssh jetson-remote`. Then check that `ssh -o BatchMode=yes jetson-remote hostname` prints the device name.
-4. Connect the OAK-D Lite to the Jetson before starting tracking. The camera runs on the Jetson. The SSH Terminal shortcut may ask for permission to open Terminal.
+3. Connect the OAK-D Lite to the Jetson and join the same Tailscale network on your Mac.
+4. Choose a profile in **Connect to Jetson**. Enter the Jetson name or Tailscale IP and SSH username. Select **Sign In with Terminal**. Allow Terminal access if prompted. Verify the host fingerprint before accepting it and enter your password in Terminal. EAMA reuses the SSH session without saving your password.
+
+If your existing `jetson-remote` SSH key works, EAMA skips sign-in. To change the connection, open **Device Status → Connect to Jetson**.
+
+## Screen Center
+
+Move EAMA to the display with the camera. At step 4 of guided setup, choose **Set Screen Center**. Enter the visible screen diagonal and the height of the RGB lens above the top edge of the image. Drag the marker under the lens and save. Finish the eight-second scan.
+
+The cross marks the display center. The placement checks assume a level camera facing straight out from the screen. With a webcam, EAMA estimates the distance from eye spacing. Repeat setup if you move the camera or change monitors.
 
 ## Updates
 

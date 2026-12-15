@@ -97,6 +97,7 @@ def estimatePose(pose, reference, distance):
 class VirtualScreen:
     def __init__(self, logic):
         self.logic = logic
+        self.halfHeight = halfPanelHeight
         self.moveStart = None
         self.position = logic.device["screen_xyz_mm"]
         self.target = None
@@ -109,7 +110,7 @@ class VirtualScreen:
 
     def topEdge(self):
         x, y, z = self.position
-        return [x, y + halfPanelHeight, z]
+        return [x, y + self.halfHeight, z]
 
     def advance(self, trace, now):
         trace["moveStart"] = self.moveStart
@@ -142,6 +143,7 @@ class VirtualScreen:
 
 class MonitorSimulation:
     def __init__(self):
+        self.mount = None
         self.scan = None
         self.screen = None
         self.images = []
@@ -190,11 +192,29 @@ class MonitorSimulation:
         self.origin = midpoint(reference["left_eye"], reference["right_eye"])
         logic.device["screen_xyz_mm"] = self.home
         self.screen = VirtualScreen(logic)
+        if self.mount is not None:
+            self.applyMount(logic)
         logic.device["screen_top_xyz_mm"] = self.screen.topEdge()
         neutral = measurePosture(self.deskPose(reference), -1)
         logic.calibration["posture_reference"] = neutral["values"]
         logic.calibration["neutral_head_to_shoulders_mm"] = neutral["head_to_shoulders_mm"]
         logic.command("start")
+
+    def applyMount(self, logic):
+        # The lens faces the user. Camera right and down are desk left and down.
+        lensX, lensY, self.screen.halfHeight = self.mount
+        if self.stereo:
+            eyeX, eyeY, depth = self.origin
+        else:
+            # Estimate millimeters per pixel from the eye spacing at calibration.
+            scale = assumedEyeSpacingMm / span(self.reference, "eye")
+            x, y = midpoint(self.reference["left_eye"], self.reference["right_eye"])
+            eyeX, eyeY, depth = x * scale, y * scale, self.distance
+
+        # A level lens sits in the screen plane. Save the measured viewing angle
+        # and distance so a new mount does not command a move at rest.
+        logic.calibration["head_offset_mm"] = [0, 0, 0]
+        logic.calibration["viewing_offset_mm"] = [lensX - eyeX, lensY - eyeY, depth]
 
     def deskPose(self, pose):
         """Place the saved eye position at the starting point of the virtual desk."""

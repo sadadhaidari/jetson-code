@@ -7,6 +7,20 @@ use std::{
 use serde::Serialize;
 
 pub const SSH_PROFILE: &str = "jetson-remote";
+#[cfg(target_os = "macos")]
+pub const SOCKET: &str = "ControlPath=~/.ssh/eama-%C";
+#[cfg(target_os = "macos")]
+pub static DESTINATION: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+
+pub fn destination() -> String {
+    #[cfg(target_os = "macos")]
+    if let Ok(target) = DESTINATION.lock() {
+        if !target.is_empty() {
+            return target.clone();
+        }
+    }
+    SSH_PROFILE.to_string()
+}
 
 const PROBE: &str = concat!(
     "printf 'jetson=connected\\n'; ",
@@ -29,6 +43,7 @@ enum Camera {
 #[serde(rename_all = "camelCase")]
 pub struct DeviceStatus {
     connected: bool,
+    can_sign_in: bool,
     webcam: bool,
     camera: Camera,
     issue: Option<&'static str>,
@@ -45,7 +60,9 @@ pub fn read_status() -> DeviceStatus {
         }
         Ok(output) => {
             let error = String::from_utf8_lossy(&output.stderr);
-            let issue = if error.contains("Host key verification failed")
+            let issue = if error.contains("Could not resolve hostname") {
+                "Check the Jetson name or use its Tailscale IP address."
+            } else if error.contains("Host key verification failed")
                 || error.contains("REMOTE HOST IDENTIFICATION HAS CHANGED")
             {
                 "Check the Jetson host key in your SSH settings."
@@ -60,6 +77,7 @@ pub fn read_status() -> DeviceStatus {
     };
 
     DeviceStatus {
+        can_sign_in: cfg!(target_os = "macos"),
         connected,
         webcam,
         camera,
@@ -93,6 +111,8 @@ fn parse_probe(response: &str) -> (bool, Camera, Option<&'static str>) {
 
 pub(crate) fn ssh_command() -> Command {
     let mut command = Command::new("ssh");
+    #[cfg(target_os = "macos")]
+    command.args(["-o", SOCKET]);
     command.args([
         "-T",
         "-o",
@@ -117,7 +137,8 @@ pub(crate) fn ssh_command() -> Command {
 fn run_probe() -> Result<Output, &'static str> {
     let mut command = ssh_command();
     command
-        .args([SSH_PROFILE, PROBE])
+        .arg(destination())
+        .arg(PROBE)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());

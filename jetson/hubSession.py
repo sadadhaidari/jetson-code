@@ -76,6 +76,13 @@ def readActions(source, actions, closed, heartbeat):
             action = line.strip()
             if action == "ping":
                 heartbeat.set()
+            elif action.startswith("mount "):
+                try:
+                    x, y, halfHeight = map(float, action.split()[1:])
+                except ValueError:
+                    continue
+                if abs(x) <= 1300 and 10 <= halfHeight <= 1300 and halfHeight <= y <= 1800:
+                    actions.put((x, y, halfHeight))
             elif action in ("reference", "pause", "resume", "cancel"):
                 actions.put(action)
     finally:
@@ -290,6 +297,9 @@ def streamCamera(send, actions, closed, heartbeat, webcam=False):
                 return
 
             for action in pendingActions(actions):
+                if isinstance(action, tuple):
+                    monitor.mount = action
+                    continue
                 applyAction(action, frame, session, depthSession)
                 monitor.pause()
                 if session.paused:

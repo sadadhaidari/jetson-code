@@ -18,6 +18,16 @@ fn check_home(window: &WebviewWindow) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn screen_setup(window: WebviewWindow, fullscreen: bool) -> Result<bool, String> {
+    check_home(&window)?;
+    let previous = window.is_fullscreen().map_err(|e| e.to_string())?;
+    if previous != fullscreen {
+        window.set_fullscreen(fullscreen).map_err(|e| e.to_string())?;
+    }
+    Ok(previous)
+}
+
+#[tauri::command]
 fn size_workspace(window: WebviewWindow, compact: bool) -> tauri::Result<()> {
     if window.label() != "home" || window.is_maximized()? || window.is_fullscreen()? {
         return Ok(());
@@ -110,9 +120,10 @@ fn tracking_action(
     window: WebviewWindow,
     hub: State<'_, hub::Hub>,
     action: hub::Action,
+    mount: Option<[f64; 3]>,
 ) -> Result<(), String> {
     check_home(&window)?;
-    hub.send(action)
+    hub.send(action, mount)
 }
 
 fn show_home(app: &AppHandle) {
@@ -199,6 +210,8 @@ pub fn run() {
             alerts::dismiss_notification,
             alerts::play_chime,
             size_workspace,
+            screen_setup,
+            tools::jetson_login,
             read_status,
             open_desktop,
             open_ssh,

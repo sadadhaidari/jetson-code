@@ -11,12 +11,22 @@ imageSize = (640, 480)
 fps = 30
 
 
-def colorStream(pipeline):
+def colorStream(pipeline, calibration=None):
     colorCamera = pipeline.create(dai.node.ColorCamera)
     colorCamera.setBoardSocket(dai.CameraBoardSocket.CAM_A)
     colorCamera.setResolution(dai.ColorCameraProperties.SensorResolution.THE_1080_P)
-    colorCamera.setPreviewSize(*imageSize)
     colorCamera.setFps(fps)
+    if calibration is not None:
+        # Scale 1080 rows to 480, then crop the sides to match the depth frame.
+        # NV12 uses half the USB bandwidth of BGR at the same frame rate.
+        colorCamera.setIspScale(4, 9)
+        colorCamera.setVideoSize(*imageSize)
+        focus = calibration.getLensPosition(dai.CameraBoardSocket.CAM_A)
+        if focus:
+            colorCamera.initialControl.setManualFocus(focus)
+        return colorCamera.video
+
+    colorCamera.setPreviewSize(*imageSize)
     colorCamera.setInterleaved(False)
     colorCamera.setColorOrder(dai.ColorCameraProperties.ColorOrder.BGR)
 
@@ -32,15 +42,7 @@ def monoCamera(pipeline, socket):
 
 
 def depthStream(pipeline, calibration):
-    colorCamera = pipeline.create(dai.node.Camera)
-    colorCamera.setBoardSocket(dai.CameraBoardSocket.CAM_A)
-    colorCamera.setSize(*imageSize)
-    colorCamera.setFps(fps)
-    colorCamera.setMeshSource(dai.CameraProperties.WarpMeshSource.CALIBRATION)
-    focus = calibration.getLensPosition(dai.CameraBoardSocket.CAM_A)
-    if focus:
-        colorCamera.initialControl.setManualFocus(focus)
-
+    rgb = colorStream(pipeline, calibration)
     stereo = pipeline.create(dai.node.StereoDepth)
     stereo.setDefaultProfilePreset(dai.node.StereoDepth.PresetMode.HIGH_ACCURACY)
     stereo.setLeftRightCheck(True)
@@ -53,17 +55,11 @@ def depthStream(pipeline, calibration):
     left.out.link(stereo.left)
     right.out.link(stereo.right)
 
-    resize = pipeline.create(dai.node.ImageManip)
-    resize.initialConfig.setResize(*imageSize)
-    resize.initialConfig.setFrameType(dai.ImgFrame.Type.BGR888p)
-    resize.setMaxOutputFrameSize(imageSize[0] * imageSize[1] * 3)
-    colorCamera.video.link(resize.inputImage)
-
     sync = pipeline.create(dai.node.Sync)
     # Group nearby frames here. Only use depth if the two frames are within 5 ms.
     halfFrameSeconds = 0.5 / fps
     sync.setSyncThreshold(timedelta(seconds=halfFrameSeconds))
-    resize.out.link(sync.inputs["rgb"])
+    rgb.link(sync.inputs["rgb"])
     stereo.depth.link(sync.inputs["depth_aligned"])
     return sync.out
 

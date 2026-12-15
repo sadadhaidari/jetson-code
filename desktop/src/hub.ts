@@ -5,6 +5,7 @@ import { drawOverlay } from "./figure";
 import { updateMonitor, resetMonitor } from "./monitorView";
 import type { Anchors } from "./pose";
 import { cameraCheck } from "./lessons";
+import { savedMount } from "./screenSetup";
 import { resetGuide, setupGuide, updateGuide } from "./guide";
 import { cancelBreak, showReading, startTimeline, stopTimeline } from "./dashboard";
 import { metrics } from "./webcam";
@@ -294,7 +295,7 @@ export async function poll() {
   }
 }
 
-async function changePreview(start: boolean) {
+export async function changePreview(start: boolean) {
   const session = ++generation;
   lastFrame = 0;
   resetMonitor();
@@ -331,7 +332,7 @@ async function send(action: Action, button: HTMLButtonElement) {
   error.hidden = true;
   render(current);
   try {
-    await invoke("tracking_action", { action });
+    await invoke("tracking_action", { action, mount: action === "reference" ? savedMount() : null });
   } catch (problem) {
     if (visible && session === generation) {
       cancelBreak();

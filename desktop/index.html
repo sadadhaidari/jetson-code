@@ -26,6 +26,7 @@
         <span>Jetson <strong id="jetson">checking</strong></span>
         <span>Camera <strong id="camera">unknown</strong></span>
         <p id="guidance" role="status"></p>
+        <button id="connectMac" class="link" hidden>Connect to Jetson</button>
         <button id="refresh" class="link" aria-label="Refresh Connection" title="Refresh Connection"><i data-lucide="refresh-cw"></i></button>
         </div>
       </details>
@@ -268,6 +269,7 @@
               <p id="stepNote" aria-live="polite"></p>
               <p id="whyStep" hidden></p>
               <p id="guideDistance" hidden></p>
+              <button id="alignScreen" hidden>Set Screen Center</button>
               <div id="checks"><span id="headCheck">Both Eyes</span><span id="noseCheck">Nose</span><span id="shoulderCheck">Shoulders</span></div>
             </div>
             <div id="lessonButtons">
@@ -372,7 +374,7 @@
           <label>While Minimized<select id="backgroundTracking"><option value="on">Keep Tracking</option><option value="off">End Session</option></select></label>
           <label>Alert Sound<select id="alertSound"><option value="on">Soft Chime</option><option value="off">Off</option></select></label>
           <div class="row"><button id="previewSound" class="link">Test Notification</button><button class="link" id="openLogic">Notification Logic</button></div>
-          <p id="soundIssue" role="status" hidden>Windows could not play the chime.</p>
+          <p id="soundIssue" role="status" hidden>EAMA could not play the chime.</p>
           <details id="alertTypes"><summary>Individual Reminders</summary></details>
         </div>
         <h2>Appearance</h2>
@@ -382,6 +384,41 @@
         </div>
       </section>
     </main>
+    <dialog id="signIn" aria-labelledby="loginTitle">
+      <form id="loginForm">
+        <h2 id="loginTitle">Connect to Jetson</h2>
+        <label>Profile<select id="loginProfile"></select></label>
+        <label id="addUser" hidden>Name<input id="loginName" maxlength="32" autocomplete="off"></label>
+        <label>Jetson Name or IP Address<input id="hostName" value="eama-jetson" required maxlength="253" spellcheck="false" autocapitalize="off"></label>
+        <label>SSH Username<input id="sshUser" value="eama" required maxlength="64" autocapitalize="off" spellcheck="false"></label>
+        <p id="loginHint" role="status">Join the same Tailscale network. Terminal will ask you to sign in.</p>
+        <div class="dialogButtons">
+          <button type="button" id="loginLater">Later</button>
+          <button class="primary" id="loginSubmit">Sign In with Terminal</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="screenGuide" aria-labelledby="screenHeading">
+      <div id="lensRail">
+        <input id="lensPosition" type="range" min="0" max="10000" value="5000" aria-label="Lens position across screen">
+        <output id="lensLabel" for="lensPosition">Camera</output>
+      </div>
+      <div id="screenMark" aria-label="Screen center"></div>
+      <form id="mountForm">
+        <h2 id="screenHeading">Screen Center</h2>
+        <p>Drag the top marker under the RGB lens. The cross marks the screen center.</p>
+        <div class="mountInputs">
+          <label>Diagonal (in)<input type="number" id="diagonal" value="27" min="5" max="100" step="0.1" required></label>
+          <label>Lens Above Screen (mm)<input type="number" id="lensGap" min="0" max="500" value="0" required></label>
+        </div>
+        <output id="mountReadout"></output>
+        <div class="dialogButtons">
+          <button id="exitMount" type="button">Cancel</button>
+          <button id="resetMount" type="button">Center Lens</button>
+          <button id="saveMount" class="primary">Save</button>
+        </div>
+      </form>
+    </dialog>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
