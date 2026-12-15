@@ -5,18 +5,24 @@ use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 pub struct Bar(Mutex<(String, bool)>);
 
 pub fn create(app: &tauri::App) -> tauri::Result<()> {
-    tauri::WebviewWindowBuilder::new(app, "bar", tauri::WebviewUrl::App("bar.html".into()))
-        .title("EAMA Posture Bar")
-        .inner_size(440., 52.)
-        .resizable(false)
-        .decorations(false)
-        .transparent(true)
-        .shadow(false)
-        .always_on_top(true)
-        .skip_taskbar(true)
-        .focused(false)
-        .visible(false)
-        .build()?;
+    let bar =
+        tauri::WebviewWindowBuilder::new(app, "bar", tauri::WebviewUrl::App("bar.html".into()))
+            .title("EAMA Posture Bar")
+            .inner_size(440., 52.)
+            .resizable(false)
+            .decorations(false)
+            .transparent(true)
+            .shadow(false)
+            .always_on_top(true)
+            .skip_taskbar(true)
+            .focused(false)
+            .visible(false);
+    #[cfg(target_os = "macos")]
+    let bar = bar
+        .visible_on_all_workspaces(true)
+        .focusable(false)
+        .background_throttling(tauri::utils::config::BackgroundThrottlingPolicy::Disabled);
+    bar.build()?;
     Ok(())
 }
 
@@ -88,11 +94,15 @@ fn place(bar: &WebviewWindow) -> tauri::Result<()> {
 
 #[cfg(not(windows))]
 fn place(bar: &WebviewWindow) -> tauri::Result<()> {
-    if let Some(monitor) = bar.current_monitor()? {
+    let cursor = bar.cursor_position()?;
+    if let Some(monitor) = bar.monitor_from_point(cursor.x, cursor.y)? {
         let area = monitor.work_area();
         let left =
             area.position.x + area.size.width.saturating_sub(bar.outer_size()?.width) as i32 / 2;
-        bar.set_position(tauri::PhysicalPosition::new(left, area.position.y))?;
+        let position = tauri::PhysicalPosition::new(left, area.position.y);
+        if bar.outer_position()? != position {
+            bar.set_position(position)?;
+        }
     }
     if !bar.is_visible()? {
         bar.show()?;
@@ -101,7 +111,7 @@ fn place(bar: &WebviewWindow) -> tauri::Result<()> {
 }
 
 #[tauri::command]
-pub fn play_chime() -> bool {
+pub async fn play_chime(_app: AppHandle) -> bool {
     #[cfg(windows)]
     {
         use windows_sys::Win32::Media::Audio::*;
@@ -115,7 +125,21 @@ pub fn play_chime() -> bool {
             ) != 0
         }
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    {
+        let Ok(folder) = _app.path().resource_dir() else {
+            return false;
+        };
+        tauri::async_runtime::spawn_blocking(move || {
+            std::process::Command::new("/usr/bin/afplay")
+                .arg(folder.join("chime.wav"))
+                .status()
+                .is_ok_and(|status| status.success())
+        })
+        .await
+        .unwrap_or(false)
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
     {
         false
     }
@@ -128,7 +152,9 @@ pub fn show_notification(
     message: String,
     alert: bool,
 ) -> bool {
-    if window.label() != "home" || !window.is_visible().unwrap_or(false) {
+    if window.label() != "home"
+        || !(window.is_visible().unwrap_or(false) || window.is_minimized().unwrap_or(false))
+    {
         return false;
     }
     if let Ok(mut current) = state.0.lock() {
@@ -153,7 +179,7 @@ pub fn bar_status(window: WebviewWindow, state: State<'_, Bar>) -> tauri::Result
     };
     let (message, alert) = state.0.lock().map(|s| s.clone()).unwrap_or_default();
     let minimized = home.is_minimized()?;
-    if window.label() == "bar" && home.is_visible()? && (alert || minimized) {
+    if window.label() == "bar" && (minimized || (alert && home.is_visible()?)) {
         place(&window)?;
         if minimized {
             let _ = home.emit("bar-poll", ());

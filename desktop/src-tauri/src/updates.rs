@@ -44,6 +44,12 @@ pub fn setup(
                         .download_and_install(|_, _| {}, || {})
                         .await
                         .map_err(|_| "Update Failed. Check Again.")?;
+                    #[cfg(target_os = "macos")]
+                    {
+                        handle.state::<crate::hub::Hub>().stop();
+                        handle.restart();
+                    }
+                    #[cfg(not(target_os = "macos"))]
                     return Ok(None);
                 }
                 let app = handle.clone();
@@ -78,7 +84,11 @@ pub fn setup(
             }
             if let Some(home) = handle.get_webview_window("home") {
                 let _ = home.set_title(if pending.is_some() {
-                    "EAMA — Update Available in the System Tray"
+                    if cfg!(target_os = "macos") {
+                        "EAMA — Update Available in the Menu Bar"
+                    } else {
+                        "EAMA — Update Available in the System Tray"
+                    }
                 } else {
                     "EAMA"
                 });
@@ -119,13 +129,29 @@ mod tests {
         assert!(updater.restore_update(release("0.0.1")).unwrap().is_none());
         assert!(updater.restore_update(release("1.0.0")).unwrap().is_some());
         assert!(updater.restore_update(release("invalid")).is_err());
+        let packages = serde_json::json!({
+            "version": "1.0.0",
+            "platforms": {
+                "windows-x86_64": {"url": "https://example.com/EAMA-Setup.exe", "signature": "win"},
+                "darwin-aarch64": {"url": "https://example.com/EAMA.app.tar.gz", "signature": "mac"},
+                "darwin-x86_64": {"url": "https://example.com/EAMA.app.tar.gz", "signature": "mac"}
+            }
+        });
+        let update = updater.restore_update(packages).unwrap().unwrap();
+        let file = if cfg!(windows) {
+            "EAMA-Setup.exe"
+        } else {
+            "EAMA.app.tar.gz"
+        };
+        assert!(update.download_url.path().ends_with(file));
+
         let mut missing = release("1.0.0");
         missing.as_object_mut().unwrap().remove("signature");
         assert!(updater.restore_update(missing).is_err());
     }
 
     #[test]
-    #[ignore = "Downloads the published Windows installer"]
+    #[ignore = "Downloads the published update for this platform"]
     fn verify_published_installer() {
         let app = tauri::test::mock_builder()
             .plugin(tauri_plugin_updater::Builder::new().build())

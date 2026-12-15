@@ -3,7 +3,7 @@ mod hub;
 mod session;
 mod status;
 mod tools;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 mod updates;
 
 use tauri::menu::{Menu, MenuItem};
@@ -136,7 +136,7 @@ pub fn run() {
             let open = MenuItem::with_id(app, "open", "Open EAMA", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Quit EAMA", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&open])?;
-            #[cfg(windows)]
+            #[cfg(any(windows, target_os = "macos"))]
             let update = updates::setup(app, &menu)?;
             menu.append(&quit)?;
             let icon = app.default_window_icon().ok_or("EAMA icon is missing")?;
@@ -145,12 +145,12 @@ pub fn run() {
                 .icon(icon.clone())
                 .tooltip("EAMA")
                 .menu(&menu)
-                .show_menu_on_left_click(false)
+                .show_menu_on_left_click(cfg!(target_os = "macos"))
                 .on_menu_event(move |app, event| match event.id.as_ref() {
                     "open" => show_home(app),
-                    #[cfg(windows)]
+                    #[cfg(any(windows, target_os = "macos"))]
                     "update" => update(false),
-                    #[cfg(windows)]
+                    #[cfg(any(windows, target_os = "macos"))]
                     "install" => update(true),
                     "quit" => {
                         app.state::<hub::Hub>().stop();
@@ -159,7 +159,7 @@ pub fn run() {
                     _ => {}
                 })
                 .on_tray_icon_event(|tray, event| {
-                    if matches!(
+                    if !cfg!(target_os = "macos") && matches!(
                         event,
                         TrayIconEvent::Click {
                             button: MouseButton::Left,
@@ -208,6 +208,12 @@ pub fn run() {
             session_timeline,
             tracking_action
         ])
-        .run(tauri::generate_context!())
-        .expect("Could not start EAMA");
+        .build(tauri::generate_context!())
+        .expect("Could not start EAMA")
+        .run(|_app, _event| {
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen { .. } = _event {
+                show_home(_app);
+            }
+        });
 }

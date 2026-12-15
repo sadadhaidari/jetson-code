@@ -18,6 +18,7 @@
         "minHeight": 410,
         "center": true,
         "theme": "Light",
+        "backgroundThrottling": "disabled",
         "backgroundColor": "#fafafa"
       }
     ],
@@ -34,7 +35,11 @@
   },
   "bundle": {
     "active": true,
-    "macOS": { "entitlements": "Entitlements.plist" },
+    "macOS": {
+      "minimumSystemVersion": "14.0",
+      "entitlements": "Entitlements.plist",
+      "signingIdentity": "-"
+    },
     "icon": ["icons/icon.png", "icons/icon.ico"]
   }
 }
