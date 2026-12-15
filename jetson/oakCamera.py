@@ -102,7 +102,7 @@ def buildOakPipeline(calibration=None):
 def openOakQueue(withDepth):
     if not dai.Device.getAllAvailableDevices():
         raise RuntimeError(
-            "No OAK-D camera is available. Check USB or close the other camera app."
+            "Camera unavailable. Check the cable or close the other camera app."
         )
 
     with dai.Device() as cameraDevice:
@@ -125,7 +125,7 @@ def oakPackets(cameraQueue):
             lastFrameAt = monotonic()
             yield packet
         elif monotonic() - lastFrameAt > 10:
-            raise RuntimeError("No OAK-D frames for 10 seconds. Check the USB connection.")
+            raise RuntimeError("No camera frames for 10 seconds. Check the camera cable.")
         else:
             yield None
 

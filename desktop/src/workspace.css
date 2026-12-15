@@ -50,6 +50,13 @@ body:not(.compact) .cameraBar,#response {
 }
 body:not(.compact) #workspace .cameraBar { justify-content:start; }
 #workspace .transport { margin:0; }
+.cameraBar { container-type:inline-size; }
+#landmarks[aria-pressed=true] { background:var(--ink); color:var(--panel); border-color:var(--ink); }
+#landmarks[aria-pressed=true]:hover { background:var(--sub); }
+@container (max-width:29rem) {
+  #landmarks span { display:none; }
+  #workspace #landmarks { min-width:2rem; padding-inline:.35rem; }
+}
 #workspace .transport button,#setOrigin { min-height:1.95rem; min-width:0; gap:.42rem; }
 .transport svg,#setOrigin svg { width:.96rem; }
 #expand { background:#141619b5; color:#fff; }

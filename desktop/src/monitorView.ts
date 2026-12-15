@@ -112,7 +112,7 @@ function showDistance() {
   show("depthGap", distance(values.difference));
   setScale.disabled = !d?.eyePixels;
   get("resetScale").hidden = !scale;
-  show("imageBasis", scale ? "Calibrated" : "Webcam");
+  show("imageBasis", scale ? "Calibrated" : "Camera");
 }
 
 function showMath(s: Snapshot, axis: 1 | 2) {

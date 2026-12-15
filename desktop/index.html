@@ -55,7 +55,6 @@
       <p id="operation-error" role="alert" hidden></p>
       <p id="failure" role="alert" hidden></p>
       <div id="workspace">
-        <div id="deskPose" hidden></div>
         <div class="cameraColumn" id="cameraPane">
           <div class="paneTitle" id="cameraTitle"><i data-lucide="camera"></i>Camera<div id="readout"></div><span id="guideFeedback" role="status" hidden></span></div>
           <section class="previewFrame" aria-label="Posture preview">
@@ -72,9 +71,12 @@
             <div class="transport">
               <button id="tracking-toggle" aria-disabled="true"><i data-lucide="pause"></i><i data-lucide="play"></i><span>Pause</span></button>
               <button id="preview-toggle"><i data-lucide="square"></i><i data-lucide="play"></i><span>Stop</span></button>
+              <button id="landmarks" aria-label="Landmarks" aria-pressed="true" title="Hide Landmarks"><i data-lucide="scan-face"></i><span>Landmarks</span></button>
             </div>
             <button id="reviewPosture">Scores</button>
+            <button id="alignScreen" hidden>Set Screen Center</button>
           </div>
+          <p id="guideDistance" hidden></p>
           <div id="drawingSlot"></div>
           <section id="result" hidden>
             <div class="paneTitle" id="armTitle"><i data-lucide="monitor"></i>Simulation
@@ -234,7 +236,7 @@
           <div class="row"><h2 id="engine">Jetson</h2><span id="sampleId"></span></div>
           <div class="speeds">
             <div><span>Frames/s</span><strong id="fps">—</strong></div>
-            <div><span title="Frames per second with the nose, both eyes and both shoulders. OAK-D also requires depth for all five.">Tracked/s</span><strong id="trackedFps">—</strong></div>
+            <div><span title="Frames per second with the nose, both eyes and both shoulders. With depth enabled, all five points need depth readings.">Tracked/s</span><strong id="trackedFps">—</strong></div>
             <div><span>YOLO Time</span><strong id="inferenceMs">—</strong></div>
           </div>
           <table aria-label="Landmarks">
@@ -245,9 +247,9 @@
           <div class="row"><span>Movement Window</span><b id="windowCount">—</b></div>
           <div class="row"><span>Movement Estimate</span><b id="movement">—</b></div>
             <div id="distance" aria-label="Camera to eye distance">
-              <div><span id="imageBasis">Webcam</span><b id="imageDepth">—</b></div>
-              <div><span>OAK-D</span><b id="stereoDepth">—</b></div>
-              <div title="Image estimate minus OAK-D distance"><span>Difference</span><b id="depthGap">—</b></div>
+              <div><span id="imageBasis">Camera</span><b id="imageDepth">—</b></div>
+              <div><span>Stereo Depth</span><b id="stereoDepth">—</b></div>
+              <div title="Camera estimate minus stereo distance"><span>Difference</span><b id="depthGap">—</b></div>
             </div>
           <form id="distanceSetup">
             <label for="knownDistance">Camera to Eyes (cm)</label>
@@ -264,17 +266,15 @@
             <div class="row"><strong id="lessonName"></strong><span id="stepCount"></span></div>
             <div id="steps" aria-hidden="true"></div>
             <div id="coach">
+              <div id="deskPose" hidden></div>
               <div id="scanIcon"><i data-lucide="scan-face"></i><b id="remaining" hidden></b></div>
               <h2 id="stepTitle" tabindex="-1"></h2>
               <p id="stepNote" aria-live="polite"></p>
               <p id="whyStep" hidden></p>
-              <p id="guideDistance" hidden></p>
-              <button id="alignScreen" hidden>Set Screen Center</button>
               <div id="checks"><span id="headCheck">Both Eyes</span><span id="noseCheck">Nose</span><span id="shoulderCheck">Shoulders</span></div>
             </div>
             <div id="lessonButtons">
               <button id="back">Back</button>
-              <button id="swapLesson" class="link" hidden><i data-lucide="camera"></i><span>Camera</span></button>
               <button id="next" class="primary">Next</button>
               <button id="skip">Cancel Scan</button>
             </div>

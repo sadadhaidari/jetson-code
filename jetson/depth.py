@@ -65,7 +65,7 @@ class DepthPosture:
             or not np.isfinite(matrix).all()
             or min(matrix[0, 0], matrix[1, 1]) <= 0
         ):
-            raise RuntimeError("The OAK-D color camera calibration is unavailable.")
+            raise RuntimeError("Camera calibration is unavailable.")
         focalX = float(matrix[0, 0])
         focalY = float(matrix[1, 1])
         centerX = float(matrix[0, 2])

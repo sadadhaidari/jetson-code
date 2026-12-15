@@ -24,25 +24,24 @@ body:not(.compact) #workspace:has(#guide[data-lesson]) {
   gap:4vw;
   max-width:76rem;
   margin:auto;
-  padding:1rem 3.5vw;
+  padding:.4rem 3.5vw;
 }
 #workspace:has(#guide[data-lesson]) #cameraPane { box-shadow:none; }
-#workspace:has(#guide[data-lesson]) #splitter,
-#deskPose:not([hidden]) + #cameraPane { display:none; }
+#workspace:has(#guide[data-lesson]) #splitter { display:none; }
 body:not(.compact) #calibration:has(#guide[data-lesson]) { padding:0; box-shadow:none; align-self:center; }
 #guide[data-lesson] { padding:0; }
-#guide[data-lesson] #lessonCopy { min-height:min(47vh,23rem); gap:1rem; }
-#guide[data-lesson] #coach { padding:1.3rem 0; text-align:left; align-items:stretch; justify-content:flex-start; }
+#guide[data-lesson] #lessonCopy { min-height:min(47vh,23rem); gap:.8rem; }
+#guide[data-lesson] #coach { padding:.25rem 0; text-align:left; align-items:stretch; justify-content:flex-start; }
 #guide[data-lesson] #stepTitle { font-size:clamp(1.65rem,2.55vw,2.15rem); margin:0 0 .7rem; line-height:1.12; }
 #guide[data-lesson] #stepNote,#whyStep { font-size:1rem; line-height:1.6; color:var(--sub); text-wrap:pretty; max-width:none; }
 #guide[data-lesson] #stepNote { color:var(--ink); }
 #whyStep { margin-top:.7rem; font-size:.93rem; }
-#guideDistance { margin-top:.6rem; font-size:.95rem; color:var(--sub); }
-#lessonButtons #swapLesson { padding:0 .45rem; color:var(--sub); font-size:.94rem; }
+#guideDistance { font-size:.9rem; color:var(--sub); text-align:right; }
 #lessonButtons button:not(.link) { min-width:6rem; min-height:2.8rem; padding-inline:1rem; border-radius:10px; }
-#deskScene { width:100%; max-height:74vh; display:block; }
+#deskScene { width:100%; display:block; }
+#deskPose { width:min(100%,clamp(11rem,31vh,18rem)); margin:0 auto 1rem; }
+#guide[data-lesson=head] #deskPose { width:5rem; border-radius:50%; overflow:hidden; }
 #deskScene .cue { display:none; }
-#coach #deskScene { height:auto; width:8rem; border-radius:50%; margin:0 0 1.1rem; }
 #workspace:has([data-lesson=head]) .headCue,
 #workspace:has([data-lesson=seat]) .seatCue,
 #workspace:has([data-lesson=back]) .backCue,
@@ -66,28 +65,41 @@ body:not(.compact) #workspace:has([data-lesson]) .cameraBar { padding-inline:0; 
   .previewFrame.matched::after { animation:match .22s ease-out; }
   @keyframes match { from { opacity:0; } }
 }
-@media(max-width:60rem) {
+@media(max-height:44rem), (max-width:60rem) {
+  #deskPose { width:min(26vh,12rem); margin-bottom:.6rem; }
+  #guide[data-lesson] #lessonCopy { gap:.55rem; }
+  #guide[data-lesson] #stepNote,#whyStep { line-height:1.4; }
+  body:not(.compact) #workspace:has(#guide[data-lesson]) { grid-template-columns:1fr 1fr; gap:2.5vw; padding:0 1vw; }
+}
+@media(max-width:48rem) {
   body:not(.compact) #workspace:has(#guide[data-lesson]) {
-    grid-template-columns:minmax(0,1fr); max-width:38rem; gap:1rem;
+    grid-template-columns:minmax(0,1fr); max-width:38rem; gap:.45rem;
     align-content:center; padding:.35rem;
   }
-  #deskScene { max-height:clamp(13rem,40vh,23rem); }
-  #guide[data-lesson] #lessonCopy { min-height:0; gap:.7rem; }
-  #guide[data-lesson] #coach { padding:.45rem 0; }
+  #coach:has(#deskPose:not([hidden])) { display:grid; grid-template-columns:clamp(7rem,24vw,10rem) 1fr; column-gap:1rem; }
+  #deskPose { grid-row:1/4; width:100%; margin:0; align-self:center; }
+  #guide[data-lesson] #lessonCopy { min-height:0; gap:.5rem; }
+  #guide[data-lesson] #coach { padding:0; }
   #guide[data-lesson] #stepNote,#whyStep { font-size:.95rem; }
-  .home[data-page=calibration] .previewFrame { height:min(46vw,34vh); aspect-ratio:auto; }
-  #coach #deskScene { width:5rem; }
+  .home[data-page=calibration] .previewFrame { height:min(46vw,28vh); aspect-ratio:auto; }
+  #workspace:has(#guide[data-lesson]) #cameraTitle { min-height:2rem; padding-block:.25rem; }
+  #workspace:has(#guide[data-lesson]) .cameraBar { min-height:2.6rem; padding-block:.3rem; }
+  #workspace:has(#guide[data-lesson]) #guideDistance { font-size:.84rem; }
 }
-@media(max-width:35rem) {
-  #lessonButtons { flex-wrap:wrap; gap:.45rem; }
+@media(max-width:29rem) {
+  #lessonButtons { gap:.45rem; }
   #lessonButtons button:not(.link) { min-width:0; padding-inline:.7rem; min-height:2.55rem; }
-  #guide #coach { padding-inline:0; }
+  #coach:has(#deskPose:not([hidden])) { grid-template-columns:6rem 1fr; row-gap:.7rem; }
+  #deskPose { grid-row:1; }
+  #guide[data-lesson] #coach:has(#deskPose:not([hidden])) #stepTitle { align-self:center; margin:0; }
+  #stepNote,#whyStep { grid-column:1/-1; }
+  #guide #whyStep { margin:0; }
   #guide[data-lesson] #stepTitle { font-size:1.5rem; }
   #guide #stepNote { font-size:.98rem; }
   #guideFeedback { font-size:.79rem; }
 }
 
-@media(min-width:60.01rem) {
+@media(min-width:48.01rem) {
   #workspace:has(#guideFeedback:not([hidden])) { align-content:center; }
   body:not(.compact) #workspace:has(#guideFeedback:not([hidden])) #calibration { align-self:stretch; }
   #workspace:has(#guide[data-lesson]) #cameraPane:has(#guideFeedback:not([hidden])) {
@@ -96,9 +108,9 @@ body:not(.compact) #workspace:has([data-lesson]) .cameraBar { padding-inline:0; 
   #workspace:has(#guide[data-lesson]) #cameraPane:has(#guideFeedback:not([hidden])) .cameraBar {
     padding-bottom:0; min-height:3.8rem; align-items:end;
   }
-  #workspace:has(#guide[data-lesson]) #cameraPane .transport button { min-height:2.8rem; }
+  #workspace:has(#guide[data-lesson]) #cameraPane :is(.transport button,#alignScreen) { min-height:2.8rem; }
   #guide[data-lesson=head] #coach { display:grid; grid-template-columns:5rem 1fr; gap:.75rem; align-content:start; }
-  #guide[data-lesson=head] #coach #deskScene { width:5rem; margin:0; }
+  #guide[data-lesson=head] #deskPose { margin:0; }
   #guide[data-lesson=head] #stepTitle { align-self:center; margin:0; }
   #guide[data-lesson=head] :is(#stepNote,#whyStep) { grid-column:1/-1; margin:0; }
 }

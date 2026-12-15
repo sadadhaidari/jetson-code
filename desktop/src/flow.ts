@@ -235,7 +235,7 @@ export function showFlow(s: Snapshot) {
   label(get("flowSource"), input);
   showRules(d);
   showLight(d ?? live ?? null, s);
-  const basis = d?.basis === "stereo" ? "Stereo" : "Webcam";
+  const basis = d?.basis === "stereo" ? "Stereo" : "Camera";
   if (!d) {
     const reason = s.state === "paused" ? "Paused" : s.state !== "live" ? "Waiting for Camera"
       : s.capturing ? "Scanning" : !s.hasReference ? "Calibration Required" : "Check Reference";
@@ -246,13 +246,13 @@ export function showFlow(s: Snapshot) {
   const count = Object.keys(s.tracking?.points ?? {}).length;
   const tips: Record<string,string> = {
     sense:
-      "YOLO needs both eyes, the nose and both shoulders. Frames expire after 500 ms. OAK-D also needs color and depth within 5 ms.",
+      "YOLO needs both eyes, the nose and both shoulders. Frames expire after 500 ms. Color and depth frames must arrive within 5 ms of each other when using stereo depth.",
     verify: "Guided calibration sets the starting position on a virtual desk. " + (d.basis === "image"
       ? "Eye and shoulder spacing estimate distance. A turned face can pause the estimate."
       : "All five points need paired stereo depth."),
     position: "Subtract the screen center from the desired center. Positive height moves up. Positive depth moves toward the user.",
     postureGate: "A side lean blocks every axis. A forward or backward lean blocks depth. The six posture grades use a separate five-second timer.",
-    axis: "Start with the highest eligible score above 1. Height wins ties. The webcam keeps a valid direction while checking.",
+    axis: "Start with the highest eligible score above 1. Height wins ties. The camera keeps the last valid direction while checking.",
     timing: "Keep the same axis and direction for 3 seconds. A completed move starts a 5-second wait unless the score exceeds 2.",
     hold: "Keep the screen still. Check the next frame and restart the timer when a correction is allowed.",
     wait: "Keep the screen still while the timer runs. A change of direction restarts the check.",

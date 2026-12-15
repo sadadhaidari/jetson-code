@@ -72,7 +72,6 @@
     <g class="cue screenCue">
       <path d="M221 114h215m-211 4 197 63" stroke-dasharray="5 7" stroke-width="3"/>
       <path d="M241 88H421M250 79l-9 9 9 9M412 79l9 9-9 9" stroke-width="3"/>
-      <text x="332" y="70" text-anchor="middle" fill="#24231f" stroke="none" font-family="M PLUS 2, sans-serif" font-size="20" font-weight="600">50–100 cm</text>
     </g>
     <g class="cue comfortCue">
       <circle cx="327" cy="197" r="19"/>

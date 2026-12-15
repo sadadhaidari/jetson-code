@@ -176,8 +176,8 @@ The app uses sample camera and session data in these screenshots. Monitor moveme
 | --- | --- |
 | [![Profile and Settings](screenshots/profileAndSettings.png)](screenshots/profileAndSettings.png) | [![Individual Reminders](screenshots/individualReminders.png)](screenshots/individualReminders.png) |
 
-| Webcam Estimate | Webcam and Stereo Depth |
+| Camera Estimate | Camera and Stereo Depth |
 | --- | --- |
-| [![Webcam Estimate](screenshots/webcamEstimate.png)](screenshots/webcamEstimate.png) | [![Webcam and Stereo Depth](screenshots/webcamAndStereoDepth.png)](screenshots/webcamAndStereoDepth.png) |
+| [![Camera Estimate](screenshots/cameraEstimate.png)](screenshots/cameraEstimate.png) | [![Camera and Stereo Depth](screenshots/cameraAndStereoDepth.png)](screenshots/cameraAndStereoDepth.png) |
 
 </details>

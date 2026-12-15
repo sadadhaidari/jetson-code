@@ -12,7 +12,7 @@ dialog p { margin:0; font-size:.93rem; color:var(--sub); line-height:1.48; }
 .dialogButtons .primary { margin-left:auto; padding-inline:1.15rem; }
 #signIn { width:min(25rem,94vw); padding:clamp(1rem,4vw,1.8rem); }
 #devices #connectMac { margin-top:.4rem; }
-#alignScreen { margin-top:1rem; min-height:2.6rem; }
+#alignScreen { margin-left:auto; }
 #screenGuide {
   width:100vw; height:100dvh; max-width:none; max-height:none; border:none;
   border-radius:0; background:var(--paper); overflow:hidden;

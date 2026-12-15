@@ -193,7 +193,7 @@ impl Hub {
             self.stop_startup(expired_at);
             return Snapshot::new(
                 PreviewState::Failed,
-                Some("Camera unavailable. Check the USB connection."),
+                Some("Camera unavailable. Check the camera cable."),
             );
         }
         if latest.snapshot.is_stale(latest.received_at.elapsed()) {
@@ -303,7 +303,7 @@ fn read_stream(mut output: impl BufRead, latest: &Mutex<Latest>) {
                 Some(if frame_id == 0 {
                     "No camera frames arrived. Check Device Status and the Jetson sign-in."
                 } else {
-                    "The camera stopped sending frames. Check USB and restart the preview."
+                    "The camera stopped sending frames. Check the cable and restart the preview."
                 }),
             );
         }

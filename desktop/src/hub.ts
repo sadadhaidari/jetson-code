@@ -177,6 +177,34 @@ function renderMeasurements(snapshot: Snapshot) {
   scoreNote.title = "Five seconds over the limit marks a sustained change. At 60% of the limit the check resets.";
 }
 
+const landmarks = document.querySelector<HTMLButtonElement>("#landmarks")!;
+let showLandmarks = localStorage.getItem("showLandmarks") !== "false";
+
+function updateLandmarkButton() {
+  landmarks.setAttribute("aria-pressed", String(showLandmarks));
+  landmarks.title = showLandmarks ? "Hide Landmarks" : "Show Landmarks";
+}
+
+function drawPreview() {
+  const page = document.querySelector<HTMLElement>(".home")?.dataset.page;
+  const analysis = page === "flow" || page === "calibration";
+  const live = current.state === "live" && current.posture !== "paused";
+  const scanning = current.capturing || current.posture === "calibrating";
+  const decision = current.decision?.simulation;
+  const origin = analysis && live && !scanning && decision?.frame === current.tracking?.frame
+    ? decision?.imageOrigin : undefined;
+  drawOverlay(live && showLandmarks ? current.anchors : null, image, origin,
+    showLandmarks ? decision?.imageEyes : undefined, scanning ? current.progress ?? 0 : undefined);
+}
+
+updateLandmarkButton();
+landmarks.onclick = () => {
+  showLandmarks = !showLandmarks;
+  localStorage.setItem("showLandmarks", String(showLandmarks));
+  updateLandmarkButton();
+  drawPreview();
+};
+
 let nextReading = 0;
 let readingState = "";
 
@@ -205,13 +233,8 @@ function render(snapshot: Snapshot, decoded?: HTMLImageElement) {
     readingState = key;
     nextReading = performance.now() + 500;
   }
-  if (decoded || !active || (wasLive && paused)) {
-    const page = document.querySelector<HTMLElement>(".home")?.dataset.page;
-    const analysis = page === "flow" || page === "calibration";
-    const origin = analysis && state === "live" && !calibrating && decision?.frame === snapshot.tracking?.frame
-      ? decision?.imageOrigin : undefined;
-    drawOverlay(state === "live" ? snapshot.anchors : null, image, origin, decision?.imageEyes);
-  }
+  landmarks.hidden = !image;
+  if (decoded || !active || (wasLive && paused)) drawPreview();
   if (decoded || refresh) updateMonitor(snapshot, refresh);
   feed.hidden = !image;
   message.hidden = !feed.hidden;

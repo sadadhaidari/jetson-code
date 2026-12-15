@@ -16,7 +16,7 @@ def openWebcam():
 
     devices = sorted(Path("/dev/v4l/by-id").glob("usb-*-video-index0"))
     if not devices:
-        raise RuntimeError("Connect a USB webcam to the Jetson.")
+        raise RuntimeError("Connect a camera to the Jetson.")
     device = devices[0]
     for cameraPath in devices:
         if "EMEET" in cameraPath.name:
@@ -25,7 +25,7 @@ def openWebcam():
     camera = cv2.VideoCapture(str(device), cv2.CAP_V4L2)
     try:
         if not camera.isOpened():
-            raise RuntimeError("Could not open the webcam. Close other camera apps.")
+            raise RuntimeError("Could not open the camera. Close other camera apps.")
         camera.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
         camera.set(cv2.CAP_PROP_FRAME_HEIGHT, 360)
         camera.set(cv2.CAP_PROP_FPS, 30)
@@ -53,7 +53,7 @@ def webcamFrames(camera):
         ok, frame = camera.read()
         previous = monotonic()
         if not ok:
-            raise RuntimeError("Webcam disconnected. Check USB and reopen the preview.")
+            raise RuntimeError("Camera disconnected. Check the cable and reopen the preview.")
         yield frame
 
 

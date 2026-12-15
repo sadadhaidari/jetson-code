@@ -15,7 +15,7 @@ If your existing `jetson-remote` SSH key works, EAMA skips sign-in. To change th
 
 Move EAMA to the display with the camera. At step 4 of guided setup, choose **Set Screen Center**. Enter the visible screen diagonal and the height of the RGB lens above the top edge of the image. Drag the marker under the lens and save. Finish the eight-second scan.
 
-The cross marks the display center. The placement checks assume a level camera facing straight out from the screen. With a webcam, EAMA estimates the distance from eye spacing. Repeat setup if you move the camera or change monitors.
+The cross marks the display center. The placement checks assume a level camera facing straight out from the screen. EAMA uses eye spacing to estimate distance from the camera. Repeat setup if you move the camera or change monitors.
 
 ## Updates
 

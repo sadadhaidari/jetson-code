@@ -5,7 +5,6 @@ import deskPose from "./deskPose.svg?raw";
 const el = (id: string) => document.getElementById(id)!;
 const next = el("next") as HTMLButtonElement;
 const guide = el("guide");
-const swap = el("swapLesson");
 const drawing = document.querySelector<HTMLElement>(".drawing")!;
 const illustration = el("deskPose");
 illustration.innerHTML = deskPose;
@@ -29,15 +28,6 @@ function set(id: string, value: string) {
   if (el(id).textContent !== value) el(id).textContent = value;
 }
 
-function showLessonCamera(visible: boolean) {
-  const head = guide.dataset.lesson === "head";
-  if (head) el("coach").prepend(illustration);
-  else el("cameraPane").before(illustration);
-  el("deskScene").setAttribute("viewBox", head ? "94 34 184 190" : "0 0 540 540");
-  illustration.hidden = visible && !head;
-  swap.querySelector("span")!.textContent = visible ? "Illustration" : "Camera";
-}
-
 function show(number: number) {
   const direction = number < step ? -1 : 1;
   step = number;
@@ -52,6 +42,7 @@ function show(number: number) {
   el("readings").hidden = !!step;
   const lesson = lessons[step - 1];
   el("alignScreen").hidden = lesson?.part !== "screen";
+  el("guideDistance").hidden = true;
   if (lesson) guide.dataset.lesson = lesson.part;
   else delete guide.dataset.lesson;
   if (step === saved) {
@@ -60,8 +51,9 @@ function show(number: number) {
   } else if (guide.contains(drawing)) {
     el("response").before(drawing);
   }
-  swap.hidden = !lesson || !!lesson.pass;
-  showLessonCamera(swap.hidden);
+  const head = lesson?.part === "head";
+  illustration.hidden = !lesson || (!!lesson.pass && !head);
+  el("deskScene").setAttribute("viewBox", head ? "94 34 184 190" : "0 0 540 540");
   if (!step) return;
   el("steps").hidden = !lesson;
   el("checks").hidden = step !== frame;
@@ -74,7 +66,6 @@ function show(number: number) {
   set("stepCount", lesson ? "Step " + step + " of " + lessons.length : step === saved ? "Complete" : "Camera Setup");
   el("lessonName").hidden = !lesson;
   el("whyStep").hidden = !lesson;
-  el("guideDistance").hidden = true;
   if (lesson) {
     set("lessonName", lesson.pass ? "Camera Check" : "Desk Setup");
     set("stepTitle", lesson.title);
@@ -120,11 +111,6 @@ export function leaveGuide() {
 
 export function setupGuide(start: () => void, cancel: () => void, openCamera: () => void) {
   cancelCapture = cancel;
-  swap.onclick = () => {
-    const showCamera = !illustration.hidden;
-    showLessonCamera(showCamera);
-    if (showCamera) openCamera();
-  };
   el("guided").onclick = () => openGuide();
   el("skip").onclick = () => {
     if (step !== scan) return;
@@ -190,7 +176,7 @@ export function updateGuide(s: Snapshot) {
     const distance = s.state === "live" ? s.tracking?.distance : null;
     const mm = distance?.stereoMm ?? distance?.imageMm;
     el("guideDistance").hidden = !mm;
-    if (mm) set("guideDistance", (distance?.stereoMm ? "Camera distance" : "Estimated camera distance") + " is " + Math.round(mm / 10) + " cm. Use this only if the camera sits at the screen.");
+    if (mm) set("guideDistance", (distance?.stereoMm ? "Camera distance " : "Estimated camera distance ") + Math.round(mm / 10) + " cm");
   }
   if (step === frame) {
     set("stepNote", trouble || "Keep this posture for eight seconds. Start when you’re comfortable.");

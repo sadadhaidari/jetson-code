@@ -46,7 +46,7 @@ export const groups: Group[] = [
     ["height", "Height selected", "Correct height before depth"],
     ["depth", "Depth selected", "Correct depth before height"],
     ["tie", "Equal eligible scores", "Start with height"],
-    ["retained", "Webcam check in progress", "Keep the valid direction"],
+    ["retained", "Camera check in progress", "Keep the valid direction"],
     ["clamp", "Target beyond travel", "Use the nearest travel limit"],
     ["up", "Eyes above target", "Raise the screen"],
     ["down", "Eyes below target", "Lower the screen"],
@@ -56,7 +56,7 @@ export const groups: Group[] = [
   ]],
   ["Timing and Motion", "Simulation", [
     ["qualifying", "Same permitted direction", "Check for three seconds"],
-    ["near_threshold", "Brief dip near the band", "Pause for up to 0.45 s on webcam"],
+    ["near_threshold", "Brief dip near the band", "Pause for up to 0.45 s without depth"],
     ["reverse", "Direction changes", "Restart the check"],
     ["cooldown", "Move finished recently", "Wait five seconds after completion"],
     ["bypass", "Score above 2×", "Skip only the cooldown"],
