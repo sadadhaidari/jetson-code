@@ -1,82 +1,115 @@
-<svg id="deskScene" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 540 540" aria-hidden="true" stroke-linecap="round" stroke-linejoin="round">
+<svg id="deskScene" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 176" aria-hidden="true"
+     fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
   <defs>
-    <linearGradient id="deskWash" x2=".4" y2="1">
-      <stop stop-color="#f5f4ef"/><stop offset="1" stop-color="#eeede6"/>
-    </linearGradient>
-    <linearGradient id="deskSteel" x2="1" y2=".5">
-      <stop stop-color="#c1bfb5"/><stop offset="1" stop-color="#908e85"/>
-    </linearGradient>
-    <linearGradient id="deskTeal" x2=".9" y2=".4">
-      <stop stop-color="#b1aea2"/><stop offset="1" stop-color="#8b887d"/>
-    </linearGradient>
-    <linearGradient id="deskBody" x2="1" y2="0">
-      <stop stop-color="#b9b5aa"/><stop offset="1" stop-color="#d6d3c8"/>
-    </linearGradient>
-  </defs>
-  <circle cx="270" cy="270" r="260" fill="url(#deskWash)"/>
-  <ellipse cx="267" cy="474" rx="223" ry="9" fill="#686660" opacity=".12"/>
-  <path d="M46 474h448" stroke="#c5c3bd" stroke-width="2"/>
-
-  <g fill="#393834">
-    <rect x="445" y="265" width="19" height="209" rx="3" fill="url(#deskSteel)"/>
-    <rect x="244" y="263" width="244" height="15" rx="7" fill="#bebcb6"/>
-    <path d="M430 231h22v-61h-22m-15 86h54" stroke="#797771" stroke-width="11" fill="none"/>
-    <rect x="422" y="122" width="17" height="119" rx="6"/>
-    <rect x="422" y="127" width="4" height="109" rx="2" fill="#bbb9b3"/>
-    <path d="M291 254h58q7 0 9 10h-75zm78 10q3-14 16-12 10 2 11 12z"/>
-    <path d="M189 337v107l-67 15m67-15 67 15m-67-15v16" fill="none" stroke="#787670" stroke-width="13"/>
-    <rect x="179" y="347" width="20" height="65" rx="8"/>
-    <circle cx="122" cy="464" r="10"/><circle cx="189" cy="464" r="10"/><circle cx="256" cy="464" r="10"/>
-    <path d="M103 214q-1 88 30 128h28l-29-128z"/>
-    <g fill="url(#deskSteel)">
-      <path d="M111 208q-9-25 11-29 17-3 24 18 12 33 7 72l-5 50q-1 18-16 13t-12-28q8-66-9-96z"/>
-      <rect x="118" y="332" width="163" height="27" rx="13"/>
+    <g id="deskProfile">
+      <path fill="var(--panel)" d="M-25 48V25C-36 18-40 6-39-7Q-37-29-15-29Q8-29 9-6L8 12Q7 25-4 25H-10V48"/>
+      <path d="M-10 25L-17 22"/>
     </g>
-    <path d="M120 202q15 25 10 63" fill="none" stroke="#e5e3dd" stroke-width="3"/>
+    <g id="frontPose">
+      <path fill="var(--fill)" d="M57 153L60 134Q63 119 79 114L119 102H161L201 114Q217 119 220 134L223 153Z"/>
+      <path fill="var(--panel)" d="M123 79V96Q123 101 114 104Q140 130 166 104Q157 101 157 96V79"/>
+      <path fill="var(--panel)" d="M109 49Q109 18 140 18Q171 18 171 49L169 65Q167 81 149 91Q140 96 131 91Q113 81 111 65Z"/>
+      <path d="M85 153V139M195 153V139"/>
+    </g>
+    <circle id="landmarkDot" r="4.5" fill="currentColor" stroke="var(--panel)" stroke-width="1.8"/>
+    <g id="downArrow" stroke-width="3.2">
+      <path d="M0 0V27M-7 20L0 27L7 20"/>
+    </g>
+  </defs>
+
+  <!-- Feet flat, with the seat and knees level. -->
+  <g class="cue seatCue">
+    <path stroke="var(--line)" d="M21 155H257"/>
+    <path fill="var(--fill)" d="M68 74H84V128L116 140H106L76 134L46 140H36L68 128Z"/>
+    <g fill="currentColor">
+      <circle cx="41" cy="148" r="6"/><circle cx="111" cy="148" r="6"/>
+    </g>
+    <rect x="26" y="60" width="110" height="15" rx="7.5" fill="var(--fill)"/>
+    <path fill="var(--panel)" d="M179 116H200L201 132L231 143Q236 145 236 153H178Z"/>
+    <path fill="var(--sub)" d="M86 30L186 33Q202 34 202 53L201 121H177L170 60H86Z"/>
+    <path fill="var(--panel)" d="M150 116H171V132L200 142Q207 145 207 153H148Z"/>
+    <path fill="currentColor" d="M43 30H158Q177 30 176 49L173 122H147L143 60H68Q43 60 43 36Z"/>
+    <path fill="var(--fill)" d="M47 10L43 30H96L94 10"/>
+    <path stroke="var(--panel)" stroke-width="2" stroke-dasharray="4 6" d="M62 45H160V90"/>
+    <path stroke="var(--panel)" stroke-width="2" d="M149 45V56H160"/>
+    <path stroke-width="4" d="M148 154H236"/>
+    <use href="#downArrow" x="228" y="98"/>
   </g>
 
-  <path d="M184 304l118 6q15 0 18 17l17 119" stroke="#383732" stroke-width="34" fill="none"/>
-  <path d="M320 438h34l4 12 23 8q11 4 11 16h-72z" fill="#7b7973"/>
-  <path d="M145 286q-5 46 35 46h96l9 105q15 11 37-2l-6-118q-1-19-23-21l-88-10z" fill="#55534d"/>
-  <path d="M184 310h89" stroke="#7d7b75" stroke-width="3"/>
-  <path d="M288 436q16 6 32-1l3 13-13 12-22-7z" fill="#a6a49e"/>
-  <path d="M287 446q16 8 32-2l11 9 24 7q8 3 9 12h-78z" fill="#fcfbf7"/>
-  <path d="M286 471h76" stroke="#393834" stroke-width="6"/>
-  <path d="M150 290q7-28 0-63-10-53 20-63 22-9 36 15 11 19 6 46-5 35 6 64-28 7-68 1" fill="url(#deskTeal)"/>
-  <path d="M159 209l37 2 3 47q-31 14-40-49" fill="#817f79" opacity=".32"/>
-  <path d="M169 134v33q11 12 24 0v-28z" fill="#aaa69a"/>
-  <path d="M177 151q-23-10-24-44 0-39 36-39 31 0 34 32l-1 30q-3 24-17 24z" fill="url(#deskBody)"/>
-  <path d="M161 207l5 39q1 15 20 14l92-2 13 3 16-1q3-5-1-8l-17-9q-7-3-20-3h-80l-2-36z" fill="url(#deskBody)"/>
-  <path d="M157 226l-3-27q0-23 17-23 15 0 18 21l4 26z" fill="#a7a499"/>
-  <path d="M158 225l34-3" stroke="#c4c2ba" stroke-width="3"/>
+  <!-- The chair supports the curve of the lower back. -->
+  <g class="cue backCue">
+    <path fill="var(--fill)" d="M47 66Q43 55 53 52Q62 50 66 62Q77 93 70 127H51Q58 96 47 66Z"/>
+    <rect x="48" y="127" width="119" height="16" rx="8" fill="var(--fill)"/>
+    <path fill="currentColor" d="M78 103H119L190 105Q207 105 207 124L205 159H182L179 127H99Q78 127 78 103Z"/>
+    <use href="#deskProfile" transform="translate(109 33) scale(.78)"/>
+    <path fill="var(--fill)" d="M89 56Q99 63 109 57Q123 63 124 86L121 104H77Q85 92 75 76Q75 61 89 56Z"/>
+    <path fill="var(--panel)" d="M96 80V96Q96 104 104 104H161Q164 100 157 97L145 91H112V80"/>
+    <path d="M94 84H114L112 72Q111 65 105 65Q94 65 94 77Z" fill="var(--fill)"/>
+    <path fill="currentColor" d="M67 78Q82 78 81 95Q80 109 67 109Z"/>
+    <path d="M18 94H43M36 87L43 94L36 101" stroke-width="3.2"/>
+    <path d="M94 143V157H122V143" fill="var(--fill)"/>
+  </g>
 
-  <g stroke="#24231f" stroke-width="4" fill="none">
-    <g class="cue seatCue">
-      <path d="M166 311h124" stroke-dasharray="5 7"/>
-      <circle cx="293" cy="311" r="9" fill="white"/>
-      <path d="M395 404v42m-11-11 11 11 11-11M285 478h110" stroke-dasharray="none"/>
-    </g>
-    <g class="cue backCue">
-      <path d="M153 195q10 34-3 94M60 260h36m-11-11 11 11-11 11"/>
-      <circle cx="154" cy="260" r="9" fill="white"/>
-    </g>
-    <g class="cue handsCue">
-      <path d="M174 196l5 54h123" stroke-dasharray="5 7"/>
-      <path d="M178 227h24v23"/>
-      <circle cx="179" cy="250" r="9" fill="white"/><circle cx="271" cy="250" r="7" fill="white"/>
-    </g>
-    <g class="cue headCue">
-      <path d="M176 77v144" stroke-dasharray="5 7"/>
-      <circle cx="176" cy="196" r="9" fill="white"/>
-    </g>
-    <g class="cue screenCue">
-      <path d="M221 114h215m-211 4 197 63" stroke-dasharray="5 7" stroke-width="3"/>
-      <path d="M241 88H421M250 79l-9 9 9 9M412 79l9 9-9 9" stroke-width="3"/>
-    </g>
-    <g class="cue comfortCue">
-      <circle cx="327" cy="197" r="19"/>
-      <path d="M327 163v7m0 54v7m-34-34h7m54 0h7m-58-24 5 5m38 38 5 5m-48 0 5-5m38-38 5-5"/>
-      <path d="M357 188L421 170 222 114" stroke-dasharray="5 7"/>
-    </g>
+  <!-- The forearm and wrist share a straight line. -->
+  <g class="cue handsCue">
+    <rect x="127" y="126" width="138" height="10" rx="4" fill="var(--fill)"/>
+    <path fill="currentColor" d="M151 125V118Q151 115 155 115H239L246 125Z"/>
+    <path fill="var(--panel)" d="M39 67V95Q39 115 60 115L164 109L188 110L203 114Q211 116 210 109Q220 108 214 102L195 92Q188 89 174 89H75L72 67Z"/>
+    <path d="M210 109L193 102"/>
+    <path fill="var(--fill)" d="M36 18L33 73H79L75 18"/>
+    <path d="M33 66H78" stroke-width="2"/>
+    <path d="M56 41V100H186" stroke-dasharray="5 6" stroke-width="2"/>
+    <path d="M56 82H74V100" stroke-width="2.5"/>
+    <path d="M148 76V66H194V76" stroke-width="2.5"/>
+  </g>
+
+  <!-- The top of the display is level with the eyes. -->
+  <g class="cue screenCue">
+    <use href="#deskProfile" transform="translate(68 54)"/>
+    <path d="M26 149V120Q26 100 43 94Q54 102 63 94Q84 104 84 138V149Z" fill="var(--fill)"/>
+    <path d="M44 149V122Q44 110 55 110Q66 110 66 122V149"/>
+    <path fill="var(--fill)" d="M233 92H245V144H256V150H211V144H238V99H233Z"/>
+    <rect x="223" y="54" width="11" height="86" rx="4" fill="currentColor"/>
+    <circle cx="68" cy="54" r="2.7" fill="currentColor" stroke="none"/>
+    <path d="M86 54H218" stroke-dasharray="4 6" stroke-width="2"/>
+    <path d="M86 59L222 97" stroke-width="2.2"/>
+    <path d="M128 54Q128 63 126 70" stroke-width="2.2"/>
+    <path d="M85 28H223M92 21L85 28L92 35M216 21L223 28L216 35"/>
+    <path d="M173 150H267"/>
+  </g>
+
+  <!-- Light falls beside the screen. -->
+  <g class="cue comfortCue">
+    <circle cx="48" cy="45" r="15" fill="var(--fill)"/>
+    <path d="M48 15V22M48 68V75M18 45H25M71 45H78M27 24L32 29M64 61L69 66M27 66L32 61M64 29L69 24"/>
+    <path fill="var(--fill)" d="M157 122H183L186 144H201Q206 144 206 151H134Q134 144 139 144H154Z"/>
+    <rect x="84" y="24" width="172" height="103" rx="8" fill="var(--panel)"/>
+    <path fill="var(--fill)" stroke="none" d="M91 31H159L104 111H91ZM172 31H187L132 111H117Z"/>
+    <path d="M85 117H255"/>
+    <path d="M162 99L183 50H192L213 99M169 83H206" stroke-width="6"/>
+    <path stroke="var(--line)" d="M67 152H265"/>
+  </g>
+
+  <!-- The camera tracks the eyes, nose and both shoulders. -->
+  <g class="cue faceCue">
+    <use href="#frontPose"/>
+    <path stroke-width="3.5" d="M34 47V31Q34 24 41 24H57M223 24H239Q246 24 246 31V47M34 124V140Q34 147 41 147H48M232 147H239Q246 147 246 140V124"/>
+    <use href="#landmarkDot" x="127" y="53"/><use href="#landmarkDot" x="153" y="53"/>
+    <path d="M130 56L140 67L150 56" stroke-width="1.7" stroke="var(--sub)"/>
+    <use href="#landmarkDot" x="140" y="67"/>
+    <use href="#landmarkDot" x="81" y="119"/><use href="#landmarkDot" x="199" y="119"/>
+  </g>
+
+  <g class="cue shouldersCue">
+    <use href="#frontPose"/>
+    <path stroke-dasharray="4 6" stroke-width="2" d="M32 119H248"/>
+    <use href="#landmarkDot" x="81" y="119"/><use href="#landmarkDot" x="199" y="119"/>
+    <use href="#downArrow" x="77" y="68"/><use href="#downArrow" x="203" y="68"/>
+  </g>
+
+  <g class="cue headCue">
+    <use href="#frontPose"/>
+    <path stroke-dasharray="4 6" stroke-width="2" d="M140 6V163M70 53H210"/>
+    <use href="#landmarkDot" x="127" y="53"/><use href="#landmarkDot" x="153" y="53"/>
   </g>
 </svg>

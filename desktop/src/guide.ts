@@ -30,7 +30,6 @@ function set(id: string, value: string) {
 }
 
 function show(number: number) {
-  const direction = number < step ? -1 : 1;
   step = number;
   stable = new SteadyPose();
   preview.classList.remove("matched");
@@ -53,9 +52,7 @@ function show(number: number) {
   } else if (guide.contains(drawing)) {
     el("response").before(drawing);
   }
-  const head = lesson?.part === "head";
-  illustration.hidden = !lesson || (!!lesson.pass && !head);
-  el("deskScene").setAttribute("viewBox", head ? "94 34 184 190" : "0 0 540 540");
+  illustration.hidden = !lesson;
   if (!step) return;
   el("steps").hidden = !lesson;
   el("checks").hidden = step !== frame;
@@ -85,10 +82,7 @@ function show(number: number) {
   if (matchMedia("(prefers-reduced-motion: no-preference)").matches) {
     const coach = el("coach");
     for (const animation of coach.getAnimations()) animation.cancel();
-    coach.animate([
-      { opacity: .3, transform: "translateY(" + direction * 10 + "px)" },
-      { opacity: 1, transform: "none" },
-    ], { duration: 260, easing: "cubic-bezier(.22,1,.36,1)" });
+    coach.animate({ opacity: [.4, 1] }, { duration: 160, easing: "ease-out" });
   }
   el("stepTitle").focus({ preventScroll: true });
   if (lesson) window.scrollTo(0, 0);
