@@ -3,6 +3,8 @@ mod hub;
 mod session;
 mod status;
 mod tools;
+#[cfg(windows)]
+mod updates;
 
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
@@ -133,7 +135,10 @@ pub fn run() {
             alerts::create(app)?;
             let open = MenuItem::with_id(app, "open", "Open EAMA", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Quit EAMA", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&open, &quit])?;
+            let menu = Menu::with_items(app, &[&open])?;
+            #[cfg(windows)]
+            let update = updates::setup(app, &menu)?;
+            menu.append(&quit)?;
             let icon = app.default_window_icon().ok_or("EAMA icon is missing")?;
 
             TrayIconBuilder::new()
@@ -141,8 +146,12 @@ pub fn run() {
                 .tooltip("EAMA")
                 .menu(&menu)
                 .show_menu_on_left_click(false)
-                .on_menu_event(|app, event| match event.id.as_ref() {
+                .on_menu_event(move |app, event| match event.id.as_ref() {
                     "open" => show_home(app),
+                    #[cfg(windows)]
+                    "update" => update(false),
+                    #[cfg(windows)]
+                    "install" => update(true),
                     "quit" => {
                         app.state::<hub::Hub>().stop();
                         app.exit(0);

@@ -1,5 +1,11 @@
 # EAMA Desktop
 
+Run [EAMA-Setup.exe](https://github.com/sadadhaidari/jetson-yolo-pose/releases/latest/download/EAMA-Setup.exe) on Windows. Live tracking requires [Jetson setup](../jetson/) and SSH access.
+
+Each push to `main` builds a private Windows release. EAMA checks at startup and once an hour using your Git for Windows sign-in. Right-click EAMA in the system tray to check now or install and restart. The installer only updates the Windows app.
+
+## Build from Source
+
 Install Node.js 24, pnpm and the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/). Set up the [Jetson](../jetson/) and check that `ssh jetson-remote` connects with a key.
 
 Run from this folder on Windows.

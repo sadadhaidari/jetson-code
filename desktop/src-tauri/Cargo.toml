@@ -16,5 +16,11 @@ tauri-plugin-single-instance = "2"
 [features]
 custom-protocol = ["tauri/custom-protocol"]
 
+[target.'cfg(windows)'.dev-dependencies]
+tauri = { version = "2.13.0", features = ["test"] }
+
 [target.'cfg(windows)'.dependencies]
+reqwest = { version = "0.13", default-features = false, features = ["native-tls", "json"] }
+semver = "1"
+tauri-plugin-updater = { version = "2.14.1", default-features = false, features = ["native-tls"] }
 windows-sys = { version = "0.61.2", features = ["Win32_UI_WindowsAndMessaging", "Win32_Graphics_Gdi", "Win32_Media_Audio"] }

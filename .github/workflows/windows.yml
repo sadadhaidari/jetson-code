@@ -1,0 +1,63 @@
+name: EAMA Windows
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: desktop
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            desktop/src-tauri/target/release/deps
+            desktop/src-tauri/target/release/build
+            desktop/src-tauri/target/release/.fingerprint
+          key: windows-rust-${{ hashFiles('desktop/src-tauri/Cargo.lock') }}
+      - run: npm install --global pnpm@11.25.0
+      - run: pnpm install --frozen-lockfile
+      - run: node --test tests/*.test.mjs
+      - run: pnpm build
+      - run: cargo test --release --manifest-path src-tauri/Cargo.toml --features custom-protocol --locked
+
+      - name: Build the Windows installer
+        run: |
+          $version = "0.1.$env:GITHUB_RUN_NUMBER"
+          @{version=$version} | ConvertTo-Json | Set-Content version.json
+          pnpm exec tauri build --bundles nsis --config version.json --no-sign
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Copy-Item src-tauri/target/release/bundle/nsis/*-setup.exe EAMA-Setup.exe
+
+      - name: Sign the installer and version
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.EAMA_UPDATER_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
+        run: pnpm exec tauri signer sign --app-version "0.1.$env:GITHUB_RUN_NUMBER" EAMA-Setup.exe
+
+      - name: Publish a private release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "v0.1.$env:GITHUB_RUN_NUMBER"
+          $head = gh api "repos/$env:GITHUB_REPOSITORY/commits/main" --jq .sha
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $latest = ($head -eq $env:GITHUB_SHA).ToString().ToLowerInvariant()
+          gh release create $tag EAMA-Setup.exe EAMA-Setup.exe.sig --target $env:GITHUB_SHA --title "EAMA $tag" --notes "Run EAMA-Setup.exe on Windows. Existing users can update from the EAMA tray menu." --latest=$latest
