@@ -15,7 +15,7 @@ const scan = frame + 1;
 const saved = scan + 1;
 const preview = document.querySelector<HTMLElement>(".previewFrame")!;
 const feedback = el("guideFeedback");
-const windowScan = el("windowScan");
+const scanLine = el("scanLine");
 let stable = new SteadyPose();
 let returnView = "overview";
 let step = 0;
@@ -35,7 +35,7 @@ function show(number: number) {
   stable = new SteadyPose();
   preview.classList.remove("matched");
   feedback.hidden = true;
-  windowScan.hidden = true;
+  scanLine.hidden = true;
   trouble = "";
   started = false;
   window.clearTimeout(pending);
@@ -191,10 +191,10 @@ export function updateGuide(s: Snapshot) {
     el("scanIcon").style.setProperty("--progress", progress + "%");
     set("remaining", Math.max(1, Math.ceil((100 - progress) * .08)) + " s");
     const visible = single && a.rightEye && a.leftEye && a.nose && a.leftShoulder && a.rightShoulder;
-    windowScan.hidden = !visible || !started;
-    // One pass down and back follows the eight-second scan.
-    const position = 50 - 50 * Math.cos(progress * Math.PI / 50);
-    windowScan.style.setProperty("--sweep", position + "dvh");
+    scanLine.hidden = !visible || !started;
+    // Move up and back down once during the eight-second scan.
+    const position = 50 * (1 - Math.cos(progress * Math.PI / 50));
+    scanLine.style.transform = "translateY(-" + position + "%)";
     set("stepNote", visible ? "Look straight ahead and breathe normally." : "Bring your face and shoulders back into view.");
   }
 }

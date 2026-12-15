@@ -21,30 +21,6 @@ function marks(ctx: CanvasRenderingContext2D, points: Point[], radius: number) {
   }
 }
 
-// Keep the corners level with the eyes.
-function frameFace(ctx: CanvasRenderingContext2D, right: Point, left: Point) {
-  const dx = left[0] - right[0];
-  const dy = left[1] - right[1];
-  const size = 1.2 * Math.hypot(dx, dy);
-  if (size < 10) return;
-  ctx.save();
-  ctx.translate((left[0] + right[0]) / 2, (left[1] + right[1]) / 2);
-  ctx.rotate(Math.atan2(dy, dx));
-  ctx.translate(0, size * .25);
-  ctx.strokeStyle = "#dcf9ff";
-  ctx.lineWidth *= 1.6;
-  ctx.lineCap = "round";
-  for (let i = 0; i < 4; i++) {
-    ctx.beginPath();
-    ctx.moveTo(size * .76, -size);
-    ctx.arcTo(size, -size, size, 0, size * .14);
-    ctx.lineTo(size, -size * .76);
-    ctx.stroke();
-    ctx.rotate(Math.PI / 2);
-  }
-  ctx.restore();
-}
-
 function drawOrigin(ctx: CanvasRenderingContext2D, origin: Point, eyes?: Point) {
   const [x, y] = origin;
   const scale = overlay.width / 640;
@@ -80,7 +56,7 @@ function drawOrigin(ctx: CanvasRenderingContext2D, origin: Point, eyes?: Point) 
   ctx.restore();
 }
 
-export function drawOverlay(a?: Anchors | null, image?: HTMLImageElement, origin?: Point, eyes?: Point, scanning = false) {
+export function drawOverlay(a?: Anchors | null, image?: HTMLImageElement, origin?: Point, eyes?: Point) {
   overlay.hidden = !image;
   if (!image) return;
   if (overlay.width !== image.naturalWidth) overlay.width = image.naturalWidth;
@@ -97,9 +73,6 @@ export function drawOverlay(a?: Anchors | null, image?: HTMLImageElement, origin
   ctx.lineWidth = scale;
   ctx.shadowBlur = 2 * scale;
   ctx.shadowColor = "#000";
-  if (scanning && a.rightEye && a.leftEye && a.nose) {
-    frameFace(ctx, pixel(a.rightEye), pixel(a.leftEye));
-  }
   for (const group of [
     [a.rightEye, a.nose, a.leftEye],
     [a.rightShoulder, a.leftShoulder],

@@ -1,10 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 const dots = [];
-let corners = 0;
 const ctx = {
-  save() {}, restore() {}, translate() {}, rotate() {},
-  arcTo() { corners++; },
+  save() {}, restore() {},
   drawImage() { dots.length = 0; },
   beginPath() {}, moveTo() {}, lineTo() {}, stroke() {}, fill() {},
   arc(x, y) { dots.push([x, y]); },
@@ -35,14 +33,11 @@ test("draw each landmark at its camera coordinates", () => {
   assert.deepEqual(dots, points.flatMap(point => [point, point]));
 });
 
-test("frame one face only during calibration", () => {
+test("ignore extra points from older camera sessions", () => {
+  drawOverlay({...frame, leftEar: [.32, .22], rightEar: [.62, .22]}, image);
+  const preview = dots.slice();
   drawOverlay(frame, image);
-  drawOverlay(null, image, null, null, true);
-  drawOverlay({...frame, people: 2}, image, null, null, true);
-  drawOverlay({...frame, nose: undefined}, image, null, null, true);
-  assert.equal(corners, 0);
-  drawOverlay(frame, image, null, null, true);
-  assert.equal(corners, 4);
+  assert.deepEqual(dots, preview);
 });
 
 test("hide landmarks when the camera loses the person", () => {
