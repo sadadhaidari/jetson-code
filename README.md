@@ -2,7 +2,7 @@
 
 The [Jetson](jetson/) runs YOLO and the decision rules in Python. The [Windows app](desktop/) shows posture, reminders and simulated screen movement.
 
-[Download EAMA for Windows](https://github.com/sadadhaidari/jetson-yolo-pose/releases/latest/download/EAMA-Setup.exe). Sign in to GitHub first.
+[Download EAMA for Windows](https://github.com/sadadhaidari/jetson-code/releases/latest/download/EAMA-Setup.exe)
 
 | Who | Where to start |
 | --- | --- |

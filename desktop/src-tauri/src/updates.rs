@@ -1,160 +1,10 @@
-use std::io::Write;
-use std::os::windows::process::CommandExt;
-use std::process::{Command, Stdio};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::Duration;
-
-use reqwest::{Client, header};
-use semver::Version;
-use serde::Deserialize;
 use tauri::menu::{Menu, MenuItem};
-use tauri::{AppHandle, Manager, Wry};
-use tauri_plugin_updater::UpdaterExt;
+use tauri::{Manager, Wry};
+use tauri_plugin_updater::{Update, UpdaterExt};
 
-const API: &str = "https://api.github.com/repos/sadadhaidari/jetson-yolo-pose/releases";
 const CHECK_INTERVAL: Duration = Duration::from_secs(3600);
-const ACCESS: &str = "Sign In to GitHub with Git for Windows";
-const RETRY: &str = "Could Not Check for Updates";
-const INVALID: &str = "Could Not Verify the Update";
-
-#[derive(Deserialize)]
-struct Release {
-    tag_name: String,
-    assets: Vec<Asset>,
-}
-
-#[derive(Deserialize)]
-struct Asset {
-    name: String,
-    id: u64,
-}
-
-impl Release {
-    fn version(&self) -> Result<Version, &'static str> {
-        let tag = self.tag_name.strip_prefix('v').ok_or(INVALID)?;
-        Version::parse(tag).map_err(|_| INVALID)
-    }
-
-    // Build the URL from a numeric ID. Never send credentials to a URL in a release.
-    fn asset(&self, name: &str) -> Result<String, &'static str> {
-        let file = self
-            .assets
-            .iter()
-            .find(|file| file.name == name)
-            .ok_or(INVALID)?;
-        Ok(format!("{API}/assets/{}", file.id))
-    }
-}
-
-// Use the same private repo access as Git. A background check must never open a login window.
-fn github() -> Result<Client, &'static str> {
-    let mut git = Command::new("git")
-        .args(["credential", "fill"])
-        .current_dir(std::env::var_os("SystemRoot").ok_or(ACCESS)?)
-        .env("GIT_TERMINAL_PROMPT", "0")
-        .env("GCM_INTERACTIVE", "never")
-        .creation_flags(0x08000000)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|_| ACCESS)?;
-    git.stdin
-        .take()
-        .ok_or(ACCESS)?
-        .write_all(b"url=https://github.com/sadadhaidari/jetson-yolo-pose.git\n\n")
-        .map_err(|_| ACCESS)?;
-    let output = git.wait_with_output().map_err(|_| ACCESS)?;
-    if !output.status.success() {
-        return Err(ACCESS);
-    }
-    let credentials = String::from_utf8(output.stdout).map_err(|_| ACCESS)?;
-    let token = credentials
-        .lines()
-        .find_map(|line| line.strip_prefix("password="))
-        .ok_or(ACCESS)?;
-    let mut auth = header::HeaderValue::from_str(&format!("Bearer {token}")).map_err(|_| ACCESS)?;
-    auth.set_sensitive(true);
-    let mut headers = header::HeaderMap::new();
-    headers.insert(header::AUTHORIZATION, auth);
-    Client::builder()
-        .user_agent("EAMA-Windows")
-        .default_headers(headers)
-        .timeout(Duration::from_secs(90))
-        .build()
-        .map_err(|_| RETRY)
-}
-
-async fn latest(client: &Client, installed: &Version) -> Result<Option<Release>, &'static str> {
-    let response = client
-        .get(format!("{API}/latest"))
-        .send()
-        .await
-        .map_err(|_| RETRY)?;
-    if matches!(response.status().as_u16(), 401 | 403 | 404) {
-        return Err(ACCESS);
-    }
-    let release: Release = response
-        .error_for_status()
-        .map_err(|_| RETRY)?
-        .json()
-        .await
-        .map_err(|_| INVALID)?;
-    newer(release, installed)
-}
-
-fn newer(release: Release, installed: &Version) -> Result<Option<Release>, &'static str> {
-    if release.version()? <= *installed {
-        return Ok(None);
-    }
-    release.asset("EAMA-Setup.exe")?;
-    release.asset("EAMA-Setup.exe.sig")?;
-    Ok(Some(release))
-}
-
-async fn download(client: &Client, url: &str) -> Result<Vec<u8>, &'static str> {
-    let response = client
-        .get(url)
-        .header(header::ACCEPT, "application/octet-stream")
-        .send()
-        .await
-        .map_err(|_| RETRY)?
-        .error_for_status()
-        .map_err(|_| RETRY)?;
-    Ok(response.bytes().await.map_err(|_| RETRY)?.to_vec())
-}
-
-async fn package<R: tauri::Runtime>(
-    app: &AppHandle<R>,
-    client: &Client,
-    release: Release,
-) -> Result<(tauri_plugin_updater::Update, Vec<u8>), &'static str> {
-    let url = release.asset("EAMA-Setup.exe")?;
-    let signature = download(client, &release.asset("EAMA-Setup.exe.sig")?).await?;
-    let signature = String::from_utf8(signature).map_err(|_| INVALID)?;
-    let handle = app.clone();
-    let updater = app
-        .updater_builder()
-        .endpoints(vec![url.parse().map_err(|_| INVALID)?])
-        .map_err(|_| INVALID)?
-        .on_before_exit(move || {
-            handle.state::<crate::hub::Hub>().stop();
-            handle.cleanup_before_exit();
-        })
-        .build()
-        .map_err(|_| INVALID)?;
-    let update = updater
-        .restore_update(serde_json::json!({
-            "version": release.version()?.to_string(),
-            "url": url,
-            "signature": signature.trim(),
-        }))
-        .map_err(|_| INVALID)?
-        .ok_or(INVALID)?;
-
-    let bytes = download(client, &url).await?;
-    Ok((update, bytes))
-}
 
 pub fn setup(
     app: &tauri::App,
@@ -172,7 +22,7 @@ pub fn setup(
     // One worker handles both scheduled and manual checks. Only the install item can restart EAMA.
     std::thread::spawn(move || {
         let installed = &handle.package_info().version;
-        let mut pending = None;
+        let mut pending: Option<Update> = None;
         let mut requested_install = false;
         loop {
             let _ = check.set_enabled(false);
@@ -188,19 +38,32 @@ pub fn setup(
                 "Checking for Updates…"
             });
             let result = tauri::async_runtime::block_on(async {
-                let client = github()?;
-                if let Some(release) = request {
-                    let (update, bytes) = package(&handle, &client, release).await?;
-                    // Tauri checks the signature and version before starting the installer.
-                    update.install(bytes).map_err(|_| INVALID)?;
-                    Ok(None)
-                } else {
-                    latest(&client, installed).await
+                if let Some(update) = request {
+                    // Tauri checks the signature and version before stopping the camera.
+                    update
+                        .download_and_install(|_, _| {}, || {})
+                        .await
+                        .map_err(|_| "Update Failed. Check Again.")?;
+                    return Ok(None);
                 }
+                let app = handle.clone();
+                let updater = handle
+                    .updater_builder()
+                    .timeout(Duration::from_secs(90))
+                    .on_before_exit(move || {
+                        app.state::<crate::hub::Hub>().stop();
+                        app.cleanup_before_exit();
+                    })
+                    .build()
+                    .map_err(|_| "Could Not Start the Updater")?;
+                updater
+                    .check()
+                    .await
+                    .map_err(|_| "Could Not Check for Updates")
             });
             match result {
                 Ok(Some(release)) => {
-                    let _ = status.set_text(format!("Install {} and Restart", release.tag_name));
+                    let _ = status.set_text(format!("Install v{} and Restart", release.version));
                     pending = Some(release);
                     let _ = status.set_enabled(true);
                 }
@@ -237,48 +100,40 @@ pub fn setup(
 mod tests {
     use super::*;
 
-    fn release(tag: &str) -> Release {
-        Release {
-            tag_name: tag.into(),
-            assets: vec![
-                Asset {
-                    name: "EAMA-Setup.exe".into(),
-                    id: 10,
-                },
-                Asset {
-                    name: "EAMA-Setup.exe.sig".into(),
-                    id: 11,
-                },
-            ],
-        }
+    #[test]
+    fn only_offer_newer_releases() {
+        let app = tauri::test::mock_builder()
+            .plugin(tauri_plugin_updater::Builder::new().build())
+            .build(tauri::generate_context!())
+            .unwrap();
+        let updater = app.updater().unwrap();
+        let release = |version: &str| {
+            serde_json::json!({
+                "version": version,
+                "url": "https://example.com/EAMA-Setup.exe",
+                "signature": "test",
+            })
+        };
+        let current = app.package_info().version.to_string();
+        assert!(updater.restore_update(release(&current)).unwrap().is_none());
+        assert!(updater.restore_update(release("0.0.1")).unwrap().is_none());
+        assert!(updater.restore_update(release("1.0.0")).unwrap().is_some());
+        assert!(updater.restore_update(release("invalid")).is_err());
+        let mut missing = release("1.0.0");
+        missing.as_object_mut().unwrap().remove("signature");
+        assert!(updater.restore_update(missing).is_err());
     }
 
     #[test]
-    fn only_offer_complete_newer_releases() {
-        let current = Version::new(0, 1, 9);
-        assert!(newer(release("v0.1.9"), &current).unwrap().is_none());
-        assert!(newer(release("v0.1.8"), &current).unwrap().is_none());
-        assert!(newer(release("v0.1.10"), &current).unwrap().is_some());
-        assert!(newer(release("invalid"), &current).is_err());
-        let mut incomplete = release("v0.1.10");
-        incomplete.assets.pop();
-        assert!(newer(incomplete, &current).is_err());
-    }
-
-    #[test]
-    #[ignore = "Requires GitHub access and a published installer"]
+    #[ignore = "Downloads the published Windows installer"]
     fn verify_published_installer() {
         let app = tauri::test::mock_builder()
             .plugin(tauri_plugin_updater::Builder::new().build())
             .build(tauri::generate_context!())
             .unwrap();
-        let client = github().unwrap();
         tauri::async_runtime::block_on(async {
-            let release = latest(&client, &app.package_info().version)
-                .await
-                .unwrap()
-                .unwrap();
-            let (update, mut bytes) = package(app.handle(), &client, release).await.unwrap();
+            let update = app.updater().unwrap().check().await.unwrap().unwrap();
+            let mut bytes = update.download(|_, _| {}, || {}).await.unwrap();
             update.verify(&bytes).unwrap();
             bytes[0] ^= 1;
             assert!(update.verify(&bytes).is_err());

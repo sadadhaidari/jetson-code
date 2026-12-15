@@ -1,8 +1,8 @@
 # EAMA Desktop
 
-Run [EAMA-Setup.exe](https://github.com/sadadhaidari/jetson-yolo-pose/releases/latest/download/EAMA-Setup.exe) on Windows. Live tracking requires [Jetson setup](../jetson/) and SSH access.
+Run [EAMA-Setup.exe](https://github.com/sadadhaidari/jetson-code/releases/latest/download/EAMA-Setup.exe) on Windows. Live tracking requires [Jetson setup](../jetson/) and SSH access.
 
-Each push to `main` builds a private Windows release. EAMA checks at startup and once an hour using your Git for Windows sign-in. Right-click EAMA in the system tray to check now or install and restart. The installer only updates the Windows app.
+Each push to `main` builds a Windows release. EAMA checks for updates at startup and once an hour. Right-click EAMA in the system tray to check now or install and restart. The installer only updates the Windows app.
 
 ## Build from Source
 

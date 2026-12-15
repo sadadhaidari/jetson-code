@@ -32,6 +32,7 @@ jobs:
             desktop/src-tauri/target/release/build
             desktop/src-tauri/target/release/.fingerprint
           key: windows-rust-${{ hashFiles('desktop/src-tauri/Cargo.lock') }}
+          restore-keys: windows-rust-
       - run: npm install --global pnpm@11.25.0
       - run: pnpm install --frozen-lockfile
       - run: node --test tests/*.test.mjs
@@ -52,12 +53,17 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
         run: pnpm exec tauri signer sign --app-version "0.1.$env:GITHUB_RUN_NUMBER" EAMA-Setup.exe
 
-      - name: Publish a private release
+      - name: Publish the installer and update link
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           $tag = "v0.1.$env:GITHUB_RUN_NUMBER"
+          @{
+            version = $tag.TrimStart('v')
+            url = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/$tag/EAMA-Setup.exe"
+            signature = (Get-Content EAMA-Setup.exe.sig -Raw).Trim()
+          } | ConvertTo-Json | Set-Content latest.json -Encoding utf8NoBOM
           $head = gh api "repos/$env:GITHUB_REPOSITORY/commits/main" --jq .sha
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $latest = ($head -eq $env:GITHUB_SHA).ToString().ToLowerInvariant()
-          gh release create $tag EAMA-Setup.exe EAMA-Setup.exe.sig --target $env:GITHUB_SHA --title "EAMA $tag" --notes "Run EAMA-Setup.exe on Windows. Existing users can update from the EAMA tray menu." --latest=$latest
+          gh release create $tag EAMA-Setup.exe EAMA-Setup.exe.sig latest.json --target $env:GITHUB_SHA --title "EAMA $tag" --notes "Run EAMA-Setup.exe on Windows. No GitHub account is required." --latest=$latest
