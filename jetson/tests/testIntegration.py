@@ -4,6 +4,8 @@ from unittest.mock import MagicMock, patch
 import numpy as np
 
 from depth import DepthPosture
+from hubSession import TrackingSession, trackFrame
+from webcam import WebcamPosture
 from movement import Movement, MovementWindow, threadingInput
 from poseFixtures import yoloResult
 from tracking import Tracking
@@ -31,6 +33,40 @@ class IntegrationTests(unittest.TestCase):
         return self.tracking.report(
             self.result, self.camera, number, now, inferenceMs=8, gapMs=gapMs, ageMs=10
         )
+
+    def testPersonAtEdge(self):
+        # Change the order so the first detection is not always the user.
+        user = self.result.keypoints.data[0].cpu().numpy()
+        partial = [[0, 0, 0]] * 7
+        partial[0] = [24, 180, .95]
+        center = [100, 0, 540, 480]
+        left = [0, 0, 90, 480]
+        right = [550, 0, 640, 480]
+        session = TrackingSession(WebcamPosture())
+        tracking = Tracking("test", webcam=True)
+
+        def preview(rows, boxes):
+            result = MagicMock(orig_shape=(480, 640))
+            result.keypoints.__len__.return_value = len(rows)
+            result.keypoints.data.cpu().numpy.return_value = rows
+            result.boxes.xyxy.cpu().numpy.return_value = boxes
+            result.__getitem__.side_effect = lambda i: yoloResult(rows[i], result.orig_shape)
+            runPose = MagicMock()
+            runPose.findPose.return_value = result
+            with patch.dict("sys.modules", {"runPose": runPose}):
+                return trackFrame(None, None, 1, None, tracking, session, None)
+
+        for rows, boxes in [([partial, user], [left, center]), ([user, partial], [center, right])]:
+            anchors, report = preview(rows, boxes)
+            self.assertEqual(anchors["people"], 1)
+            self.assertEqual(anchors["nose"], [.5, .4375])
+            self.assertEqual(len(report["points"]), 5)
+
+        # A second full pose or a partial pose near the user is ambiguous.
+        for other, box in [(user, right), (partial, [0, 0, 380, 480])]:
+            anchors, report = preview([user, other], [center, box])
+            self.assertEqual(anchors["people"], 2)
+            self.assertEqual(report["points"], {})
 
     def testDepthToMovement(self):
         self.depth[205:216, 315:326] = 620

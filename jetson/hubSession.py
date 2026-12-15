@@ -9,6 +9,7 @@ from threading import Event, Thread
 from time import monotonic, sleep
 
 from decisionFlow import CameraFlow
+from landmarks import selectUser
 from monitorSimulation import MonitorSimulation
 
 
@@ -244,7 +245,7 @@ def trackFrame(model, image, frame, packet, tracking, session, depthSession):
     from runPose import findPose
 
     started = monotonic()
-    result = findPose(model, image)
+    result = selectUser(findPose(model, image))
     inferenceMs = (monotonic() - started) * 1000
 
     if depthSession is None:

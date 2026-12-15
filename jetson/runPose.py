@@ -7,7 +7,7 @@ import cv2
 import numpy as np
 from ultralytics import YOLO
 
-from landmarks import imageLandmarks
+from landmarks import imageLandmarks, selectUser
 
 
 def loadPose(webcam=False):
@@ -104,7 +104,8 @@ def showOak(withDepth):
         frames = oakPackets(cameraQueue)
         if not withDepth:
             def drawColor(packet):
-                return drawPose(findPose(poseModel, upright(packet.getCvFrame())))
+                result = findPose(poseModel, upright(packet.getCvFrame()))
+                return drawPose(selectUser(result))
 
             showPreview(frames, "OAK-D YOLO Pose", drawColor)
             return
@@ -113,7 +114,7 @@ def showOak(withDepth):
 
         def drawDepth(packet):
             rgb, depth = packet["rgb"], packet["depth_aligned"]
-            result = findPose(poseModel, upright(rgb.getCvFrame()))
+            result = selectUser(findPose(poseModel, upright(rgb.getCvFrame())))
             depthMm = upright(depth.getFrame()) if depthMatches(rgb, depth) else None
             message = posture.checkPose(
                 result, depthMm, rgb.getSequenceNum(), captureAgeMs(rgb), monotonic()

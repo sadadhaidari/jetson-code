@@ -10,7 +10,7 @@ Start with [hubSession.py](hubSession.py). It sends one camera frame through YOL
 | [webcam.py](webcam.py) | Reads USB video and checks head position and tilt in the image. |
 | [oakCamera.py](oakCamera.py) | Pairs OAK-D color and depth frames within 5 ms. |
 | [runPose.py](runPose.py) | Loads YOLO and finds body points. It can also run a standalone preview. |
-| [landmarks.py](landmarks.py) | Selects the nose, eyes and shoulders and measures the head relative to the shoulders. |
+| [landmarks.py](landmarks.py) | Tracks the nose, eyes and shoulders. If one user is centered, it ignores incomplete poses in the outer thirds of the frame. Two full poses pause tracking. |
 | [depth.py](depth.py) | Reads depth near each point, checks its quality and calculates 3D positions in millimeters. |
 | [postureAssessment.py](postureAssessment.py) | Saves the eight-second reference and times how long each reading stays outside it. |
 | [tracking.py](tracking.py) | Compares the distance estimated from eye spacing with stereo depth when both are available. |

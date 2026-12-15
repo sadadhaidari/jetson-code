@@ -34,6 +34,33 @@ def imageLandmarks(keypoints, frameShape):
             yield name, x, y, confidence
 
 
+def selectUser(result):
+    """Ignore partial detections at the sides when one user is clearly in view."""
+    if result.keypoints is None or len(result.keypoints) < 2:
+        return result
+
+    width = result.orig_shape[1]
+    boxes = result.boxes.xyxy.cpu().numpy()
+    poses = result.keypoints.data.cpu().numpy()
+    user = None
+    for index, rows in enumerate(poses):
+        left, _, right, _ = boxes[index]
+        points = list(imageLandmarks(rows, result.orig_shape))
+        if len(points) < len(landmarkIndices):
+            # A partial person must stay entirely outside the middle third.
+            if right <= width / 3 or left >= 2 * width / 3:
+                continue
+            return result
+
+        # Keep the normal pause if two people have all five points.
+        center = (left + right) / 2
+        if user is not None or not width / 4 <= center <= 3 * width / 4:
+            return result
+        user = index
+
+    return result if user is None else result[user]
+
+
 def isFiniteNumber(value):
     try:
         return type(value) in (int, float) and math.isfinite(value)
