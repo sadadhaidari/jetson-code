@@ -28,4 +28,6 @@ python3 -m venv .venv
 .venv/bin/python -m unittest discover -s tests
 ```
 
+If the OAK-D is upside down, run `mkdir -p ~/.config/eama && touch ~/.config/eama/oak-upside-down` on the Jetson. Stop and start the preview, then recalibrate. Remove that file to restore the original orientation.
+
 The desktop starts `hubSession.py --auto`. To check the OAK-D separately, run `.venv/bin/python runPose.py --oak --depth`. Press **R** to calibrate for eight seconds and **Q** to quit. Live depth accuracy still needs testing.

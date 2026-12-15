@@ -82,14 +82,14 @@ def showPreview(frames, title, drawFrame, onKey=None):
 
 def showOak(withDepth):
     from depth import DepthPosture
-    from oakCamera import captureAgeMs, depthMatches, oakPackets, openOakQueue
+    from oakCamera import captureAgeMs, depthMatches, oakPackets, openOakQueue, upright
 
     with openOakQueue(withDepth) as (cameraQueue, intrinsics):
         poseModel, _ = loadPose()
         frames = oakPackets(cameraQueue)
         if not withDepth:
             def drawColor(packet):
-                return findPose(poseModel, packet.getCvFrame()).plot()
+                return findPose(poseModel, upright(packet.getCvFrame())).plot()
 
             showPreview(frames, "OAK-D YOLO Pose", drawColor)
             return
@@ -98,8 +98,8 @@ def showOak(withDepth):
 
         def drawDepth(packet):
             rgb, depth = packet["rgb"], packet["depth_aligned"]
-            result = findPose(poseModel, rgb.getCvFrame())
-            depthMm = depth.getFrame() if depthMatches(rgb, depth) else None
+            result = findPose(poseModel, upright(rgb.getCvFrame()))
+            depthMm = upright(depth.getFrame()) if depthMatches(rgb, depth) else None
             message = posture.checkPose(
                 result, depthMm, rgb.getSequenceNum(), captureAgeMs(rgb), monotonic()
             )

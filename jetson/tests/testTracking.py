@@ -28,6 +28,26 @@ def sample(frame):
 
 
 class TrackingTests(unittest.TestCase):
+    def testUpsideDownOak(self):
+        # No USB camera is needed to check the pixel mapping.
+        with patch.dict("sys.modules", {"depthai": Mock()}):
+            import oakCamera
+
+        color = np.zeros((480, 640, 3), dtype=np.uint8)
+        depth = np.zeros((480, 640), dtype=np.uint16)
+        color[92, 101] = [60, 80, 90]
+        depth[92, 101] = 630
+        matrix = [[515, 0, 314], [0, 515, 233], [0, 0, 1]]
+        with patch.object(oakCamera, "upsideDown", True):
+            self.assertEqual(oakCamera.upright(color)[387, 538].tolist(), [60, 80, 90])
+            self.assertEqual(oakCamera.upright(depth)[387, 538], 630)
+            expected = [[515, 0, 325], [0, 515, 246], [0, 0, 1]]
+            self.assertEqual(oakCamera.uprightIntrinsics(matrix), expected)
+
+        with patch.object(oakCamera, "upsideDown", False):
+            self.assertIs(oakCamera.upright(color), color)
+            self.assertIs(oakCamera.uprightIntrinsics(matrix), matrix)
+
     def testOptionalEarsStayOutOfControlPoints(self):
         rows = [[0, 0, 0]] * 3 + [[60, 20, .95], [40, 20, .2]]
         result = yoloResult(rows, shape=(50, 100))

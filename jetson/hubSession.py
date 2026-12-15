@@ -201,13 +201,13 @@ def applyAction(action, frame, session, depthSession):
 
 
 def checkOakFrame(result, packet, session, depthSession, tracking, inferenceMs):
-    from oakCamera import captureAgeMs, depthMatches, pairGapMs
+    from oakCamera import captureAgeMs, depthMatches, pairGapMs, upright
 
     rgb = packet["rgb"]
     depth = packet["depth_aligned"]
     frame = rgb.getSequenceNum()
     timestamp = rgb.getTimestampDevice().total_seconds()
-    depthMm = depth.getFrame() if depthMatches(rgb, depth) else None
+    depthMm = upright(depth.getFrame()) if depthMatches(rgb, depth) else None
     age = captureAgeMs(rgb)
     now = monotonic()
     session.posture.checkImage(result, frame, now, age)
@@ -278,7 +278,7 @@ def streamCamera(send, actions, closed, heartbeat, webcam=False):
     if webcam:
         camera = openWebcam()
     else:
-        from oakCamera import oakPackets, openOakQueue
+        from oakCamera import oakPackets, openOakQueue, upright
         camera = openOakQueue(True)
 
     with camera as (cameraQueue, intrinsics):
@@ -310,7 +310,7 @@ def streamCamera(send, actions, closed, heartbeat, webcam=False):
                 sleep(0.002)
                 continue
 
-            image = packet if webcam else packet["rgb"].getCvFrame()
+            image = packet if webcam else upright(packet["rgb"].getCvFrame())
             anchors = None
             report = None
             if not session.paused:

@@ -1,5 +1,6 @@
 from contextlib import contextmanager
 from datetime import timedelta
+from pathlib import Path
 from time import monotonic
 
 import depthai as dai
@@ -9,6 +10,25 @@ from landmarks import maxPairGapMs
 
 imageSize = (640, 480)
 fps = 30
+upsideDown = (Path.home() / ".config/eama/oak-upside-down").is_file()
+
+
+def upright(frame):
+    # Rotate both color and depth before YOLO reads any points.
+    if upsideDown:
+        return frame[::-1, ::-1].copy()
+    return frame
+
+
+def uprightIntrinsics(matrix):
+    if not upsideDown:
+        return matrix
+    # The optical center moves to the opposite pixel. Focal lengths stay the same.
+    width, height = imageSize
+    rows = [list(row) for row in matrix]
+    rows[0][2] = width - 1 - rows[0][2]
+    rows[1][2] = height - 1 - rows[1][2]
+    return rows
 
 
 def colorStream(pipeline, calibration=None):
@@ -89,7 +109,8 @@ def openOakQueue(withDepth):
         calibration = cameraDevice.readCalibration2() if withDepth else None
         intrinsics = None
         if calibration is not None:
-            intrinsics = calibration.getCameraIntrinsics(dai.CameraBoardSocket.CAM_A, *imageSize)
+            matrix = calibration.getCameraIntrinsics(dai.CameraBoardSocket.CAM_A, *imageSize)
+            intrinsics = uprightIntrinsics(matrix)
         pipeline = buildOakPipeline(calibration)
         cameraDevice.startPipeline(pipeline)
         queue = cameraDevice.getOutputQueue("camera", maxSize=1, blocking=False)
