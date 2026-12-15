@@ -6,6 +6,8 @@ const gradeIcons = { Good: CircleCheck, Checking: Clock3, Bad: TriangleAlert };
 export function showGrade(element: HTMLElement, label: string, grade?: keyof typeof gradeIcons) {
   if (element.dataset.grade === grade && element.textContent === label) return;
   element.textContent = label;
+  if (grade === "Checking") element.title = "EAMA is checking how long the reading stays over the limit.";
+  else element.removeAttribute("title");
   if (!grade) {
     delete element.dataset.grade;
     return;

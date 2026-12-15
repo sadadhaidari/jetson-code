@@ -51,7 +51,7 @@
 .rule:hover { color:var(--blue); }
 /* Leave the same space for an icon even when a reading is missing. */
 :is(#postureScores,#placement) table tr > :last-child {
-  width:6.7rem; padding-left:2.6rem; text-align:left;
+  width:5.6rem; padding-left:2.6rem; text-align:left;
 }
 #scoreRows td span { display:inline-block; padding-block:.12rem; font-size:.78rem; }
 :is(#scoreRows,#screenRules) [data-grade] svg {
@@ -118,7 +118,7 @@
   .flowView table { table-layout:auto; }
   .flowView table :is(td,th) { overflow-wrap:anywhere; }
   #postureScores table :is(td,th):first-child { width:25%; }
-  :is(#postureScores,#placement) table tr > :last-child { width:5.45rem; padding-left:1.6rem; }
+  :is(#postureScores,#placement) table tr > :last-child { width:4.6rem; padding-left:1.6rem; }
   #placement table :is(td,th):first-child { width:30%; }
   .flowView .panel table,.flowView .panel thead th,#scoreRows td span { font-size:.76rem; }
 }

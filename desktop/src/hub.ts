@@ -142,7 +142,8 @@ function renderMeasurements(snapshot: Snapshot) {
       if (metric.grade === "Good") good++;
       label(limit, Number(metric.limit.toFixed(1)) + unit);
       label(score, metric.value.toFixed(2) + "×");
-      showGrade(status, metric.grade, metric.grade);
+      const gradeLabel = metric.grade === "Checking" ? "Wait" : metric.grade;
+      showGrade(status, gradeLabel, metric.grade);
     } else {
       label(limit, "—");
       label(score, "—");
