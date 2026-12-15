@@ -51,11 +51,16 @@
 .rule:hover { color:var(--blue); }
 #scoreRows td:last-child { width:20%; }
 #scoreRows td span { display:inline-block; padding:.12rem .48rem; font-size:.78rem; border-radius:.4rem; }
-#scoreRows [data-grade],#screenRules td:last-child { font-weight:600; }
-#scoreRows [data-grade="Good"],[data-result="pass"] { color:var(--green); }
-#scoreRows [data-grade="Bad"] { color:var(--red); background:color-mix(in srgb,var(--red) 12%,var(--panel)); }
-#scoreRows [data-grade="Checking"],[data-result="fail"] { color:var(--orange); }
-#scoreRows tr:has([data-grade="Bad"]) th { color:var(--red); font-weight:650; }
+[data-grade=Good] { color:#167054; }
+[data-grade=Checking] { color:#915806; }
+[data-grade=Bad] { color:#b2363c; }
+:root[data-theme=dark] [data-grade=Good] { color:#77d9b9; }
+:root[data-theme=dark] [data-grade=Checking] { color:#f6c46f; }
+:root[data-theme=dark] [data-grade=Bad] { color:#ff9398; }
+#posture-state[data-grade],#scoreRows [data-grade],#screenRules [data-grade] { font-weight:600; white-space:nowrap; }
+[data-grade] svg { width:1.13em; height:1.13em; margin-right:.32em; vertical-align:-.18em; stroke-width:2; }
+#scoreRows tr:has([data-grade=Bad]) { background:color-mix(in srgb,#d34d51 7%,var(--panel)); }
+#scoreRows tr:has([data-grade=Bad]) th { font-weight:650; }
 #decisions { list-style:none; padding:0; margin:0 0 .55rem; font-size:.84rem; }
 .logLabels,#decisions li { display:grid; grid-template-columns:4.6rem 1fr 1.6fr; gap:.45rem; align-items:center; min-height:2.12rem; height:auto; }
 .logLabels { margin-top:.55rem; }

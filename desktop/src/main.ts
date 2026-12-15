@@ -133,6 +133,49 @@ for (const menu of [tools, connection]) {
   });
 }
 
+interface UpdateStatus {
+  message: string;
+  busy: boolean;
+  available: string | null;
+}
+
+const updates = document.querySelector<HTMLDialogElement>("#updates")!;
+const updateButton = document.querySelector<HTMLButtonElement>("#updateAction")!;
+const openUpdates = document.querySelector<HTMLButtonElement>("#openUpdates")!;
+let available: string | null = null;
+
+function showUpdateStatus(status: UpdateStatus) {
+  available = status.available;
+  updateButton.disabled = status.busy;
+  updateButton.textContent = available ? "Install and Restart" : "Check for Updates";
+  document.getElementById("updateStatus")!.textContent = available
+    ? `EAMA ${available} is available. Restarting ends the current camera session.`
+    : status.message;
+}
+
+const updateEvents = listen<UpdateStatus>("update-status", event => showUpdateStatus(event.payload));
+
+async function requestUpdate() {
+  const install = !!available;
+  showUpdateStatus({ message: install ? "Starting update…" : "Checking for updates…", busy: true, available: null });
+  try {
+    await updateEvents;
+    await invoke("app_update", { install });
+  } catch (error) {
+    showUpdateStatus({ message: String(error), busy: false, available: null });
+  }
+}
+
+openUpdates.onclick = document.getElementById("menuUpdates")!.onclick = () => {
+  if (tools.open) {
+    tools.open = false;
+    summary.focus();
+  }
+  updates.showModal();
+  if (!available && !updateButton.disabled) void requestUpdate();
+};
+updateButton.onclick = requestUpdate;
+
 const mini = document.querySelector<HTMLButtonElement>("#mini")!;
 mini.onclick = async () => {
   mini.disabled = true;

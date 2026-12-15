@@ -126,6 +126,22 @@ fn tracking_action(
     hub.send(action, mount)
 }
 
+#[tauri::command]
+fn app_update(window: WebviewWindow, install: bool) -> Result<(), String> {
+    check_home(&window)?;
+    #[cfg(any(windows, target_os = "macos"))]
+    {
+        let action = if install {
+            updates::Request::Install
+        } else {
+            updates::Request::Check
+        };
+        updates::send_request(window.app_handle(), action)
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
+    Err("Updates are available on Mac and Windows.".into())
+}
+
 fn show_home(app: &AppHandle) {
     if let Some(home) = app.get_webview_window("home") {
         #[cfg(target_os = "macos")]
@@ -213,6 +229,7 @@ pub fn run() {
             alerts::show_notification,
             alerts::dismiss_notification,
             alerts::play_chime,
+            app_update,
             size_workspace,
             screen_setup,
             tools::jetson_login,

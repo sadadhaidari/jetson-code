@@ -1,4 +1,20 @@
 import type { Decision } from "./flow";
+import { CircleCheck, Clock3, TriangleAlert, createElement } from "lucide";
+
+const gradeIcons = { Good: CircleCheck, Checking: Clock3, Bad: TriangleAlert };
+
+export function showGrade(element: HTMLElement, label: string, grade?: keyof typeof gradeIcons) {
+  if (element.dataset.grade === grade && element.textContent === label) return;
+  element.textContent = label;
+  if (!grade) {
+    delete element.dataset.grade;
+    return;
+  }
+  element.dataset.grade = grade;
+  const icon = createElement(gradeIcons[grade]);
+  icon.setAttribute("aria-hidden", "true");
+  element.prepend(icon);
+}
 
 const get = (id:string) => document.getElementById(id)!;
 function row(parent: string, name: string, tip: string, count: number) {
@@ -43,8 +59,9 @@ export function showRules(d: Decision|null) {
     if (status === "pass" || status === "fail") measured++;
     set(cells[0],key==="downward_angle_deg" && value!=null ? value.toFixed(1)+"°" : mm(value));
     set(cells[1],key==="lateral_offset_mm" && d?.bands?.x ? "±"+mm(d.bands.x) : goal);
-    set(cells[2],status==="pass" ? "Pass" : status==="fail" ? "Adjust" : "—");
-    cells[2].dataset.result=status ?? "unknown";
+    if (status === "pass") showGrade(cells[2], "Pass", "Good");
+    else if (status === "fail") showGrade(cells[2], "Adjust", "Bad");
+    else showGrade(cells[2], "—");
   }
   set(get("placementStatus"),measured ? "Simulation ("+passed+" of "+measured+" Passed)" : "No Desk Data");
   for (const [i,{id,name,button,cells}] of axes.entries()) {

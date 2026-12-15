@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import {
   createIcons, Activity, Camera, ChartNoAxesColumn, ChevronDown, Coffee, Crosshair, Ellipsis,
   Maximize2, Minimize2, Monitor, Pause, Play, ScanFace, Settings2, Square, Terminal,
-  Move3d, Workflow, ListChecks, ListOrdered, RefreshCw, Cable, PanelTop, X, Bell,
+  Move3d, Workflow, ListChecks, ListOrdered, RefreshCw, Download, Cable, PanelTop, X, Bell,
 } from "lucide";
 import { updateNotifications, resetNotifications } from "./notifications";
 import { openGuide, leaveGuide } from "./guide";
@@ -13,7 +13,7 @@ import type { Snapshot } from "./hub";
 createIcons({ icons: {
   Activity, Camera, ChartNoAxesColumn, ChevronDown, Coffee, Crosshair, Ellipsis,
   Maximize2, Minimize2, Monitor, Pause, Play, ScanFace, Settings2, Square, Terminal,
-  Move3d, Workflow, ListChecks, ListOrdered, RefreshCw, Cable, PanelTop, X, Bell,
+  Move3d, Workflow, ListChecks, ListOrdered, RefreshCw, Download, Cable, PanelTop, X, Bell,
 } });
 
 interface Timeline {
@@ -52,6 +52,9 @@ const other = select("otherSession");
 const cursor = byId<HTMLInputElement>("cursor");
 const tracking = byId<HTMLButtonElement>("tracking-toggle");
 const workspace = byId("workspace");
+const points = byId<HTMLDetailsElement>("pointReadings");
+let showPosturePoints = true;
+let showCameraPoints = false;
 const profile = select("profile");
 const sessions = new Map<string, Timeline[]>();
 let history: Timeline[] = [];
@@ -155,7 +158,19 @@ function go(view: string, detail = "monitorPanel") {
   const preview = view === "overview" || view === "calibration" || view === "tracking" || view === "flow";
   workspace.hidden = !preview;
   workspace.classList.toggle("flowView", view === "flow");
-  byId("inspector").hidden = view !== "flow";
+  const inspector = byId("inspector");
+  inspector.hidden = view !== "flow";
+  // Posture has room beside the camera. Other views share the space below it.
+  const besideCamera = view === "flow" && detail === "postureScores";
+  if (besideCamera && points.parentElement !== inspector) {
+    showCameraPoints = points.open;
+    byId("postureScores").after(points);
+    points.open = showPosturePoints;
+  } else if (!besideCamera && points.parentElement === inspector) {
+    showPosturePoints = points.open;
+    byId("guideDistance").after(points);
+    points.open = showCameraPoints;
+  }
   byId("result").hidden = view !== "flow";
   if (view === "flow") {
     if (!byId("follow").hidden) byId("follow").click();

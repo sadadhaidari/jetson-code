@@ -18,6 +18,7 @@
       <div id="currentState"><div class="condition"><h2 id="posture-state" role="status">Starting</h2><span id="tracking-state"></span></div></div>
       <button data-view="flow"><i data-lucide="monitor"></i>Monitor</button>
       <button id="quickStats" data-go="history" title="Statistics" aria-label="Statistics"><i data-lucide="chart-no-axes-column"></i></button>
+      <button id="openUpdates" aria-haspopup="dialog" title="Check for Updates"><i data-lucide="download"></i>Updates</button>
       <button data-view="overview" title="Compact Camera" aria-label="Compact Camera"><i data-lucide="minimize-2"></i></button>
       <button id="mini" title="Minimize to Posture Bar" aria-label="Minimize to Posture Bar"><i data-lucide="panel-top"></i></button>
       <details id="connection">
@@ -44,6 +45,7 @@
           <button id="tab-motionRules" aria-controls="motionRules"><i data-lucide="list-checks"></i>Movement Rules</button>
           <button id="tab-logPanel" aria-controls="logPanel"><i data-lucide="list-ordered"></i>Decision Log</button>
           <button data-go="settings"><i data-lucide="settings-2"></i>Settings<span id="profileName">Guest</span></button>
+          <button id="menuUpdates" aria-haspopup="dialog"><i data-lucide="download"></i>Check for Updates</button>
           <button data-go="tracking"><i data-lucide="activity"></i>Tracking Data</button>
           <button id="desktop"><i data-lucide="monitor"></i>Jetson Desktop</button>
           <button id="ssh"><i data-lucide="terminal"></i>SSH Terminal</button>
@@ -414,6 +416,16 @@
         </div>
       </section>
     </main>
+    <dialog id="updates" aria-labelledby="updateTitle">
+      <form method="dialog">
+        <h2 id="updateTitle">Software Update</h2>
+        <p id="updateStatus" role="status"></p>
+        <div class="dialogButtons">
+          <button autofocus>Close</button>
+          <button type="button" class="primary" id="updateAction">Check for Updates</button>
+        </div>
+      </form>
+    </dialog>
     <dialog id="signIn" aria-labelledby="loginTitle">
       <form id="loginForm">
         <h2 id="loginTitle">Connect to Jetson</h2>

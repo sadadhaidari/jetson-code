@@ -362,3 +362,54 @@ header:has(#tools [aria-current]):has(#reminder:not([hidden])) h1 { display:none
 #alertTypes label,#settings .panel>.row { margin-top:.75rem; }
 #settings .panel>.row { flex-wrap:wrap; }
 #settings .link { font-size:.84rem; }
+
+.compact #openUpdates { display:none; }
+@media(max-width:60rem) {
+  #openUpdates { display:none; }
+}
+@media(min-width:60.01rem) {
+  body:not(.compact) #menuUpdates { display:none; }
+}
+
+/* Keep the full frame and both tables in view on a laptop. */
+#inspector > #pointReadings { border-radius:0 0 14px 14px; overflow:hidden; }
+#inspector > #pointReadings summary { color:var(--ink); font-weight:600; font-size:1rem; padding-inline:1rem; }
+#inspector > #pointReadings table { padding-inline:1rem; }
+#inspector #postureScores { padding-block:.65rem; }
+#webcamReadings { margin:.3rem 0 .6rem; }
+#webcamReadings dl { margin-top:.65rem; }
+#postureScores:has(#scoreSetup:not([hidden])) {
+  display:grid; grid-template-columns:1fr auto; align-items:center;
+}
+#postureScores #webcamReadings { grid-column:1/-1; }
+#postureScores > .row:has(#scoreNote[hidden] + #scoreSetup[hidden]) { display:none; }
+@media(min-width:46rem) {
+  body:not(.compact) #workspace.flowView[data-detail=postureScores]:not(.expanded) {
+    /* Subtract the toolbar, camera title, controls and page margins. */
+    --frameHeight:calc(100dvh - 10.5rem - 2 * var(--gutter));
+    --fitWidth:calc(var(--frameHeight) * var(--cameraAspect, 1.333333));
+    grid-template-columns:min(var(--cameraWidth,52%),max(20rem,var(--fitWidth))) var(--gap) minmax(0,1fr);
+    column-gap:0;
+  }
+  #inspector:has(> #pointReadings[open]) { align-self:stretch; }
+  #inspector:has(> #pointReadings[open]) #webcamReadings { margin-block:.65rem 1rem; }
+  #inspector:has(#webcamReadings:not([hidden])) > #pointReadings :is(th,td) {
+    padding-block:clamp(.35rem,calc(5vh - 1.05rem),1.1rem);
+  }
+  #postureScores:has(~ #pointReadings[open]) table { margin:.2rem 0; }
+  #postureScores:has(~ #pointReadings[open]) :is(th,td) { padding-block:clamp(.12rem,calc(3.6vh - 1.2rem),.5rem); }
+  #postureScores:has(~ #pointReadings[open]) .rule { min-height:0; padding:0; }
+  #postureScores:has(#webcamReadings[hidden]) ~ #pointReadings :is(th,td) { padding-block:clamp(.12rem,calc(3.6vh - 1.15rem),.5rem); }
+}
+@media(min-width:46rem) and (max-width:60rem) {
+  body:not(.compact) #workspace.flowView[data-detail=postureScores]:not(.expanded) {
+    grid-template-columns:minmax(0,1fr) var(--gap) max(25rem,55%);
+  }
+  .flowView[data-detail=postureScores]:not(.expanded) #inspector { grid-column:3; }
+  .flowView[data-detail=postureScores]:not(.expanded) #cameraPane { grid-area:1/1; }
+}
+@media(max-width:45.99rem) {
+  #workspace:not(.expanded) #inspector:has(> #pointReadings) { display:flex; flex-direction:column; }
+  #inspector > #pointReadings { order:-1; border-radius:14px; border-top:0; }
+  #inspector > #pointReadings[open] { border-radius:14px 14px 0 0; border-bottom:1px solid var(--line); }
+}

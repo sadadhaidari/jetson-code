@@ -1,7 +1,7 @@
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::Duration;
 use tauri::menu::{Menu, MenuItem};
-use tauri::{Manager, Wry};
+use tauri::{Emitter, Manager, Wry};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
 const CHECK_INTERVAL: Duration = Duration::from_secs(3600);
@@ -14,9 +14,16 @@ pub enum Request {
 }
 
 pub fn request(app: &tauri::AppHandle, action: Request) {
-    if let Some(sender) = app.try_state::<mpsc::SyncSender<Request>>() {
-        let _ = sender.try_send(action);
-    }
+    let _ = send_request(app, action);
+}
+
+pub fn send_request(app: &tauri::AppHandle, action: Request) -> Result<(), String> {
+    let sender = app
+        .try_state::<mpsc::SyncSender<Request>>()
+        .ok_or("Open the installed EAMA app to check for updates.")?;
+    sender
+        .try_send(action)
+        .map_err(|_| "The updater is busy. Try again shortly.".into())
 }
 
 fn should_install(action: Request, mac: bool, tracking: bool) -> bool {
@@ -31,6 +38,13 @@ fn mac_bundle(path: &std::path::Path) -> bool {
         return false;
     };
     folder.ends_with("Contents/MacOS") && bundle.extension().is_some_and(|ext| ext == "app")
+}
+
+#[derive(Clone, serde::Serialize)]
+struct UpdateStatus<'a> {
+    message: &'a str,
+    busy: bool,
+    available: Option<&'a str>,
 }
 
 pub fn setup(app: &tauri::App, menu: &Menu<Wry>) -> tauri::Result<()> {
@@ -51,6 +65,15 @@ pub fn setup(app: &tauri::App, menu: &Menu<Wry>) -> tauri::Result<()> {
 
     std::thread::spawn(move || {
         let installed = &handle.package_info().version;
+        let report = |message: &str, busy: bool, available: Option<&str>| {
+            let state = UpdateStatus {
+                message,
+                busy,
+                available,
+            };
+            let _ = handle.emit_to("home", "update-status", state);
+            let _ = status.set_text(message);
+        };
         let mut pending: Option<Update> = None;
         let mut action = Request::Open;
         loop {
@@ -60,7 +83,7 @@ pub fn setup(app: &tauri::App, menu: &Menu<Wry>) -> tauri::Result<()> {
                 let release = if action == Request::Install {
                     pending.take().ok_or("Check for Updates Again")?
                 } else {
-                    let _ = status.set_text("Checking for Updates…");
+                    report("Checking for Updates…", true, None);
                     let app = handle.clone();
                     let updater = handle
                         .updater_builder()
@@ -87,7 +110,7 @@ pub fn setup(app: &tauri::App, menu: &Menu<Wry>) -> tauri::Result<()> {
                 if !can_install() {
                     return Ok(Some(release));
                 }
-                let _ = status.set_text(format!("Downloading v{}…", release.version));
+                report(&format!("Downloading v{}…", release.version), true, None);
                 let bytes = release
                     .download(|_, _| {}, || {})
                     .await
@@ -96,7 +119,7 @@ pub fn setup(app: &tauri::App, menu: &Menu<Wry>) -> tauri::Result<()> {
                 if !can_install() {
                     return Ok(Some(release));
                 }
-                let _ = status.set_text("Installing Update…");
+                report("Installing Update…", true, None);
                 release
                     .install(bytes)
                     .map_err(|_| "Update Failed. Check Again.")?;
@@ -110,26 +133,26 @@ pub fn setup(app: &tauri::App, menu: &Menu<Wry>) -> tauri::Result<()> {
             });
             match result {
                 Ok(Some(release)) => {
-                    let _ = status.set_text(format!("Install v{} and Restart", release.version));
+                    report(
+                        &format!("Install v{} and Restart", release.version),
+                        false,
+                        Some(&release.version),
+                    );
                     pending = Some(release);
                     let _ = status.set_enabled(true);
                 }
                 Ok(None) => {
                     pending = None;
-                    let _ = status.set_text(format!("EAMA {installed} Is Up to Date"));
+                    report(&format!("EAMA {installed} is up to date."), false, None);
                 }
                 Err(message) => {
                     pending = None;
-                    let _ = status.set_text(message);
+                    report(message, false, None);
                 }
             }
             if let Some(home) = handle.get_webview_window("home") {
                 let _ = home.set_title(if pending.is_some() {
-                    if cfg!(target_os = "macos") {
-                        "EAMA — Update Available in the Menu Bar"
-                    } else {
-                        "EAMA — Update Available in the System Tray"
-                    }
+                    "EAMA — Update Available"
                 } else {
                     "EAMA"
                 });

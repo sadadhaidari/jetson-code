@@ -9,6 +9,7 @@ import { savedMount } from "./screenSetup";
 import { resetGuide, setupGuide, updateGuide } from "./guide";
 import { cancelBreak, showReading, startTimeline, stopTimeline } from "./dashboard";
 import { metrics } from "./webcam";
+import { showGrade } from "./rules";
 
 type Metric = keyof typeof metrics;
 interface PostureScore {
@@ -141,13 +142,11 @@ function renderMeasurements(snapshot: Snapshot) {
       if (metric.grade === "Good") good++;
       label(limit, Number(metric.limit.toFixed(1)) + unit);
       label(score, metric.value.toFixed(2) + "×");
-      label(status, metric.grade);
-      if (status.dataset.grade !== metric.grade) status.dataset.grade = metric.grade;
+      showGrade(status, metric.grade, metric.grade);
     } else {
       label(limit, "—");
       label(score, "—");
-      label(status, needsDepth ? "No Depth" : "—");
-      status.removeAttribute("data-grade");
+      showGrade(status, needsDepth ? "No Depth" : "—");
     }
   }
   const missing = rows.length - measured;
@@ -217,6 +216,10 @@ function render(snapshot: Snapshot, decoded?: HTMLImageElement) {
   const inactive = state === "off" || state === "failed";
   const calibrating = snapshot.capturing || snapshot.posture === "calibrating";
   if (decoded) {
+    if (image?.naturalWidth !== decoded.naturalWidth || image.naturalHeight !== decoded.naturalHeight) {
+      const aspect = decoded.naturalWidth / decoded.naturalHeight;
+      document.getElementById("workspace")!.style.setProperty("--cameraAspect", String(aspect));
+    }
     image = decoded;
     lastFrame = snapshot.frameId ?? 0;
   } else if (!active) image = undefined;
@@ -258,8 +261,10 @@ function render(snapshot: Snapshot, decoded?: HTMLImageElement) {
     const verdict = checkFrame ? "Check Frame" : snapshot.hasReference && snapshot.posture === "unavailable"
       ? "Tracking Lost" : postureLabels[snapshot.posture ?? ""] ?? "";
     const status = { off: "Stopped", starting: "Starting", waiting: "Waiting for Camera", failed: "Unavailable" };
-    label(posture, paused ? "Paused" : active ? (verdict || "Tracking") : status[state]);
-    posture.parentElement!.dataset.state = paused ? "paused" : snapshot.posture ?? state;
+    const title = paused ? "Paused" : active ? (verdict || "Tracking") : status[state];
+    const grade = !active || paused ? undefined : snapshot.posture === "aligned" ? "Good" :
+      snapshot.posture === "adjust" ? "Bad" : snapshot.posture === "checking" ? "Checking" : undefined;
+    showGrade(posture, title, grade);
   }
   toggleTracking.classList.toggle("play", paused);
   preview.classList.toggle("play", inactive);

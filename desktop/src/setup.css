@@ -2,6 +2,8 @@ dialog {
   margin:auto; padding:0; background:var(--panel); color:var(--ink);
   border:1px solid var(--line); border-radius:1rem;
 }
+#updates { width:min(26rem,calc(100% - 2rem)); padding:1.4rem; }
+#updates .dialogButtons button { min-height:2.3rem; }
 dialog::backdrop { background:rgb(20 19 17 / 38%); }
 dialog form { display:grid; gap:1.05rem; }
 dialog h2 { font-size:1.45rem; margin:0; letter-spacing:-.03em; }

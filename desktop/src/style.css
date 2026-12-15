@@ -63,7 +63,8 @@ header,.cameraBar,.row,nav,.transport,.segments,.condition,footer,.metric,#setti
 header { position:sticky; top:14px; z-index:5; background:var(--chrome); border-bottom:1px solid var(--line); padding:.55rem var(--gutter); }
 header :is(button,summary) { border:none; background:none; }
 header h1 { font-size:1.15rem; letter-spacing:-.015em; outline:none; }
-header [data-view=overview] { margin-left:auto; }
+header #openUpdates { margin-left:auto; }
+@media(max-width:60rem) { header [data-view=overview] { margin-left:auto; } }
 .compact :is(#navigation,[data-view=overview],h1,#cameraTitle),body:not(.compact) header :is([data-view=flow],#quickStats) { display:none; }
 #tools { position:relative; }
 summary { width:100%; list-style:none; }
@@ -105,12 +106,10 @@ button.play svg:not(.lucide-play),button:not(.play) .lucide-play,
 #workspace { display:grid; }
 .condition { gap:.52rem; flex-wrap:wrap; }
 .condition::before { content:""; width:.62rem; height:.62rem; border-radius:50%; background:var(--sub); }
-.condition[data-state=aligned]::before { background:var(--green); }
-.condition[data-state=checking]::before { background:var(--orange); }
-.condition[data-state=adjust]::before { background:var(--red); }
+.condition:has([data-grade])::before { display:none; }
 #tracking-state { color:var(--sub); font-size:.86rem; }
-.previewFrame { position:relative; display:grid; place-items:center; overflow:hidden; background:var(--sheet); aspect-ratio:16/9; width:100%; border-radius:.55rem; }
-#feed { position:absolute; inset:0; display:grid; place-items:center; transform:scaleX(-1); background:#232220; }
+.previewFrame { position:relative; display:grid; place-items:center; overflow:hidden; background:var(--sheet); aspect-ratio:var(--cameraAspect, 1.333333); width:100%; border-radius:.55rem; }
+#feed { position:absolute; inset:0; display:grid; place-items:center; transform:scaleX(-1); }
 #preview-image { position:absolute; width:100%; height:100%; object-fit:contain; }
 
 #expand,.sourceLabel { position:absolute; top:.75rem; background:var(--sheet); color:var(--sub); }
