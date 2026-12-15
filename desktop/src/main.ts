@@ -141,7 +141,6 @@ interface UpdateStatus {
 
 const updates = document.querySelector<HTMLDialogElement>("#updates")!;
 const updateButton = document.querySelector<HTMLButtonElement>("#updateAction")!;
-const openUpdates = document.querySelector<HTMLButtonElement>("#openUpdates")!;
 let available: string | null = null;
 
 function showUpdateStatus(status: UpdateStatus) {
@@ -166,11 +165,9 @@ async function requestUpdate() {
   }
 }
 
-openUpdates.onclick = document.getElementById("menuUpdates")!.onclick = () => {
-  if (tools.open) {
-    tools.open = false;
-    summary.focus();
-  }
+document.getElementById("menuUpdates")!.onclick = () => {
+  tools.open = false;
+  summary.focus();
   updates.showModal();
   if (!available && !updateButton.disabled) void requestUpdate();
 };

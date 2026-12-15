@@ -8,6 +8,7 @@
   font:16px/1.42 "M PLUS 2","Segoe UI",sans-serif;
   font-variant-numeric:tabular-nums lining-nums;
   color-scheme:light;
+  --lampHeight:18px;
   --panel:#fffefa; --paper:#efeee9; --sheet:#f6f5f1; --fill:#e5e3dc; --chrome:#fffefa; --control:#f4f3ee;
   --line:#deddd6; --ink:#272622; --sub:#615f58;
   --plot:#42403c; --accent:var(--blue); --gutter:clamp(.75rem,1.5vw,1.5rem);
@@ -46,7 +47,7 @@ header,.cameraBar,.row,nav,.transport,.segments,.condition,footer,.metric,#setti
 }
 .row,.metric,#settings label { justify-content:space-between; }
 #lamp {
-  height:14px; flex:none; position:sticky; top:0; z-index:6; overflow:hidden; cursor:help;
+  height:var(--lampHeight); flex:none; position:sticky; top:0; z-index:6; overflow:hidden; cursor:help;
   background:var(--lamp, #f2f0e9);
   box-shadow:inset 0 0 0 1px #19212b1a,inset 0 -1px 3px #19212b12;
 }
@@ -60,11 +61,10 @@ header,.cameraBar,.row,nav,.transport,.segments,.condition,footer,.metric,#setti
   }
   @keyframes glide { from { transform:translateX(-100%); } to { transform:translateX(225%); } }
 }
-header { position:sticky; top:14px; z-index:5; background:var(--chrome); border-bottom:1px solid var(--line); padding:.55rem var(--gutter); }
+header { position:sticky; top:var(--lampHeight); z-index:5; background:var(--chrome); border-bottom:1px solid var(--line); padding:.55rem var(--gutter); }
 header :is(button,summary) { border:none; background:none; }
 header h1 { font-size:1.15rem; letter-spacing:-.015em; outline:none; }
-header #openUpdates { margin-left:auto; }
-@media(max-width:60rem) { header [data-view=overview] { margin-left:auto; } }
+header [data-view=overview] { margin-left:auto; }
 .compact :is(#navigation,[data-view=overview],h1,#cameraTitle),body:not(.compact) header :is([data-view=flow],#quickStats) { display:none; }
 #tools { position:relative; }
 summary { width:100%; list-style:none; }

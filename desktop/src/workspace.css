@@ -6,8 +6,11 @@ body:not(.compact) { --gap:12px; }
 header h1 { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
 header:has(#tools [aria-current]) h1 { position:static; width:auto; height:auto; clip-path:none; order:-1; margin-right:.8rem; }
 header button:hover,#tools[open] summary { background:var(--fill); }
-.toolList { max-height:calc(100dvh - 5.25rem); overflow:auto; }
+.toolList { max-height:calc(100dvh - var(--lampHeight) - 4.4rem); overflow:auto; }
 .toolList button { min-height:2.3rem; }
+@media(max-height:31rem) {
+  #tools .toolList button { min-height:1.8rem; padding-block:.22rem; }
+}
 .toolList [aria-current] { color:var(--green); font-weight:600; }
 .toolList #tab-placement,.toolList [data-go=settings] { border-top:1px solid var(--line); border-radius:0; }
 #quickStats { padding-inline:.5rem; }
@@ -363,19 +366,11 @@ header:has(#tools [aria-current]):has(#reminder:not([hidden])) h1 { display:none
 #settings .panel>.row { flex-wrap:wrap; }
 #settings .link { font-size:.84rem; }
 
-.compact #openUpdates { display:none; }
-@media(max-width:60rem) {
-  #openUpdates { display:none; }
-}
-@media(min-width:60.01rem) {
-  body:not(.compact) #menuUpdates { display:none; }
-}
-
 /* Keep the full frame and both tables in view on a laptop. */
 #inspector > #pointReadings { border-radius:0 0 14px 14px; overflow:hidden; }
 #inspector > #pointReadings summary { color:var(--ink); font-weight:600; font-size:1rem; padding-inline:1rem; }
 #inspector > #pointReadings table { padding-inline:1rem; }
-#inspector #postureScores { padding-block:.65rem; }
+#inspector #postureScores { padding-block:.5rem; }
 #webcamReadings { margin:.3rem 0 .6rem; }
 #webcamReadings dl { margin-top:.65rem; }
 #postureScores:has(#scoreSetup:not([hidden])) {
@@ -386,7 +381,7 @@ header:has(#tools [aria-current]):has(#reminder:not([hidden])) h1 { display:none
 @media(min-width:46rem) {
   body:not(.compact) #workspace.flowView[data-detail=postureScores]:not(.expanded) {
     /* Subtract the toolbar, camera title, controls and page margins. */
-    --frameHeight:calc(100dvh - 10.5rem - 2 * var(--gutter));
+    --frameHeight:calc(100dvh - var(--lampHeight) - 9.625rem - 2 * var(--gutter));
     --fitWidth:calc(var(--frameHeight) * var(--cameraAspect, 1.333333));
     grid-template-columns:min(var(--cameraWidth,52%),max(20rem,var(--fitWidth))) var(--gap) minmax(0,1fr);
     column-gap:0;
