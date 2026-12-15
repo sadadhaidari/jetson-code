@@ -128,6 +128,10 @@ fn tracking_action(
 
 fn show_home(app: &AppHandle) {
     if let Some(home) = app.get_webview_window("home") {
+        #[cfg(target_os = "macos")]
+        if !home.is_visible().unwrap_or(true) || home.is_minimized().unwrap_or(false) {
+            updates::request(app, updates::Request::Open);
+        }
         let _ = home.show();
         let _ = home.unminimize();
         let _ = home.set_focus();
@@ -148,7 +152,7 @@ pub fn run() {
             let quit = MenuItem::with_id(app, "quit", "Quit EAMA", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&open])?;
             #[cfg(any(windows, target_os = "macos"))]
-            let update = updates::setup(app, &menu)?;
+            updates::setup(app, &menu)?;
             menu.append(&quit)?;
             let icon = app.default_window_icon().ok_or("EAMA icon is missing")?;
 
@@ -160,9 +164,9 @@ pub fn run() {
                 .on_menu_event(move |app, event| match event.id.as_ref() {
                     "open" => show_home(app),
                     #[cfg(any(windows, target_os = "macos"))]
-                    "update" => update(false),
+                    "update" => updates::request(app, updates::Request::Check),
                     #[cfg(any(windows, target_os = "macos"))]
-                    "install" => update(true),
+                    "install" => updates::request(app, updates::Request::Install),
                     "quit" => {
                         app.state::<hub::Hub>().stop();
                         app.exit(0);

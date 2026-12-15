@@ -130,6 +130,12 @@ jobs:
             desktop/EAMA.app.tar.gz*
           if-no-files-found: error
 
+      - name: Verify automatic updates on a separate Mac app
+        run: |
+          # Use the source version (0.1.0) to exercise the public update feed.
+          pnpm exec tauri build --target aarch64-apple-darwin --bundles app
+          bash tests/macUpdate.sh
+
   release:
     needs: [windows, mac]
     runs-on: ubuntu-latest

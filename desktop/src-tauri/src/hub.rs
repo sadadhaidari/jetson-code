@@ -118,6 +118,10 @@ impl Drop for Session {
 pub struct Hub(Mutex<Option<Session>>);
 
 impl Hub {
+    pub fn has_session(&self) -> bool {
+        self.0.lock().map_or(true, |session| session.is_some())
+    }
+
     pub fn start(&self) -> Result<(), String> {
         let mut current = self.0.lock().map_err(|_| "Camera session unavailable.")?;
         current.take();

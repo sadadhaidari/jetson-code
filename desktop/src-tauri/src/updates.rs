@@ -6,10 +6,38 @@ use tauri_plugin_updater::{Update, UpdaterExt};
 
 const CHECK_INTERVAL: Duration = Duration::from_secs(3600);
 
-pub fn setup(
-    app: &tauri::App,
-    menu: &Menu<Wry>,
-) -> tauri::Result<impl Fn(bool) + Send + Sync + 'static> {
+#[derive(Clone, Copy, PartialEq)]
+pub enum Request {
+    Open,
+    Check,
+    Install,
+}
+
+pub fn request(app: &tauri::AppHandle, action: Request) {
+    if let Some(sender) = app.try_state::<mpsc::SyncSender<Request>>() {
+        let _ = sender.try_send(action);
+    }
+}
+
+fn should_install(action: Request, mac: bool, tracking: bool) -> bool {
+    action == Request::Install || (action == Request::Open && mac && !tracking)
+}
+
+fn mac_bundle(path: &std::path::Path) -> bool {
+    let Some(folder) = path.parent() else {
+        return false;
+    };
+    let Some(bundle) = folder.parent().and_then(|p| p.parent()) else {
+        return false;
+    };
+    folder.ends_with("Contents/MacOS") && bundle.extension().is_some_and(|ext| ext == "app")
+}
+
+pub fn setup(app: &tauri::App, menu: &Menu<Wry>) -> tauri::Result<()> {
+    // A source build has no app bundle to replace.
+    if cfg!(target_os = "macos") && !std::env::current_exe().is_ok_and(|path| mac_bundle(&path)) {
+        return Ok(());
+    }
     app.handle()
         .plugin(tauri_plugin_updater::Builder::new().build())?;
     let status = MenuItem::with_id(app, "install", "Checking for Updates…", false, None::<&str>)?;
@@ -19,53 +47,66 @@ pub fn setup(
     let handle = app.handle().clone();
     let (send, receive) = mpsc::sync_channel(1);
 
-    // One worker handles both scheduled and manual checks. Only the install item can restart EAMA.
+    app.manage(send);
+
     std::thread::spawn(move || {
         let installed = &handle.package_info().version;
         let mut pending: Option<Update> = None;
-        let mut requested_install = false;
+        let mut action = Request::Open;
         loop {
             let _ = check.set_enabled(false);
             let _ = status.set_enabled(false);
-            let request = if requested_install {
-                pending.take()
-            } else {
-                None
-            };
-            let _ = status.set_text(if request.is_some() {
-                "Downloading Update…"
-            } else {
-                "Checking for Updates…"
-            });
-            let result = tauri::async_runtime::block_on(async {
-                if let Some(update) = request {
-                    // Tauri checks the signature and version before stopping the camera.
-                    update
-                        .download_and_install(|_, _| {}, || {})
+            let result: Result<Option<Update>, &str> = tauri::async_runtime::block_on(async {
+                let release = if action == Request::Install {
+                    pending.take().ok_or("Check for Updates Again")?
+                } else {
+                    let _ = status.set_text("Checking for Updates…");
+                    let app = handle.clone();
+                    let updater = handle
+                        .updater_builder()
+                        .timeout(Duration::from_secs(90))
+                        .on_before_exit(move || {
+                            app.state::<crate::hub::Hub>().stop();
+                            app.cleanup_before_exit();
+                        })
+                        .build()
+                        .map_err(|_| "Could Not Start the Updater")?;
+                    let Some(release) = updater
+                        .check()
                         .await
-                        .map_err(|_| "Update Failed. Check Again.")?;
-                    #[cfg(target_os = "macos")]
-                    {
-                        handle.state::<crate::hub::Hub>().stop();
-                        handle.restart();
-                    }
-                    #[cfg(not(target_os = "macos"))]
-                    return Ok(None);
+                        .map_err(|_| "Could Not Check for Updates")?
+                    else {
+                        return Ok(None);
+                    };
+                    release
+                };
+
+                let hub = handle.state::<crate::hub::Hub>();
+                let can_install =
+                    || should_install(action, cfg!(target_os = "macos"), hub.has_session());
+                if !can_install() {
+                    return Ok(Some(release));
                 }
-                let app = handle.clone();
-                let updater = handle
-                    .updater_builder()
-                    .timeout(Duration::from_secs(90))
-                    .on_before_exit(move || {
-                        app.state::<crate::hub::Hub>().stop();
-                        app.cleanup_before_exit();
-                    })
-                    .build()
-                    .map_err(|_| "Could Not Start the Updater")?;
-                updater
-                    .check()
+                let _ = status.set_text(format!("Downloading v{}…", release.version));
+                let bytes = release
+                    .download(|_, _| {}, || {})
                     .await
-                    .map_err(|_| "Could Not Check for Updates")
+                    .map_err(|_| "Update Download Failed. Check Again.")?;
+                // Tracking may have started while the signed update was downloading.
+                if !can_install() {
+                    return Ok(Some(release));
+                }
+                let _ = status.set_text("Installing Update…");
+                release
+                    .install(bytes)
+                    .map_err(|_| "Update Failed. Check Again.")?;
+                #[cfg(target_os = "macos")]
+                {
+                    hub.stop();
+                    handle.restart();
+                }
+                #[cfg(not(target_os = "macos"))]
+                Ok(None)
             });
             match result {
                 Ok(Some(release)) => {
@@ -94,21 +135,41 @@ pub fn setup(
                 });
             }
             let _ = check.set_enabled(true);
-            requested_install = match receive.recv_timeout(CHECK_INTERVAL) {
-                Ok(install) => install,
-                Err(RecvTimeoutError::Timeout) => false,
+            action = match receive.recv_timeout(CHECK_INTERVAL) {
+                Ok(next) => next,
+                Err(RecvTimeoutError::Timeout) => Request::Check,
                 Err(RecvTimeoutError::Disconnected) => break,
             };
         }
     });
-    Ok(move |install| {
-        let _ = send.try_send(install);
-    })
+    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn automatic_install_is_only_for_an_idle_mac_on_open() {
+        assert!(should_install(Request::Open, true, false));
+        assert!(!should_install(Request::Open, true, true));
+        assert!(!should_install(Request::Open, false, false));
+        for mac in [false, true] {
+            assert!(!should_install(Request::Check, mac, false));
+            assert!(!should_install(Request::Check, mac, true));
+            assert!(should_install(Request::Install, mac, true));
+        }
+    }
+
+    #[test]
+    fn only_replace_a_mac_app_bundle() {
+        use std::path::Path;
+        assert!(mac_bundle(Path::new(
+            "/Applications/EAMA.app/Contents/MacOS/eama"
+        )));
+        assert!(!mac_bundle(Path::new("/project/target/release/eama")));
+        assert!(!mac_bundle(Path::new("/project/Contents/MacOS/eama")));
+    }
 
     #[test]
     fn only_offer_newer_releases() {

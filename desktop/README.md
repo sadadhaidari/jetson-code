@@ -19,7 +19,11 @@ The cross marks the display center. The placement checks assume a level camera f
 
 ## Updates
 
-Each push to the public repo’s `main` branch builds both apps. EAMA checks at startup and once an hour. Open EAMA in the Windows system tray or Mac menu bar to install an update and restart. This leaves the Jetson files unchanged.
+On Mac, launch EAMA from Applications. When you open or reopen EAMA, it checks for a newer version, verifies the download and restarts after installing it. If tracking is active, EAMA waits until the next time you open it.
+
+If you have v0.1.5 or v0.1.6, click EAMA in the Mac menu bar. Choose **Check for Updates**, then **Install and Restart** once. You can keep the installed app.
+
+Hourly checks only show available updates. You can install one from the Mac menu bar or the Windows system tray. Updates leave the Jetson files unchanged.
 
 ## Build from Source
 

@@ -4,9 +4,9 @@
 
 **[Mac](https://github.com/sadadhaidari/jetson-code/releases/latest/download/EAMA.dmg)** — Open `EAMA.dmg` and drag EAMA to Applications. Requires macOS 14 or later on Apple silicon or Intel. [First launch](desktop/#mac-setup)
 
-EAMA checks for updates at startup and every hour. Install updates from the Windows system tray or Mac menu bar.
+On Mac, EAMA installs updates when you open it and restarts automatically. On Windows, install updates from the system tray.
 
-The [Jetson](jetson/) runs YOLO and the decision rules in Python. The [Windows app](desktop/) shows posture, reminders and simulated screen movement.
+The [Jetson](jetson/) runs YOLO and the decision rules in Python. The [desktop app](desktop/) shows posture, reminders and simulated screen movement.
 
 | Who | Where to start |
 | --- | --- |
